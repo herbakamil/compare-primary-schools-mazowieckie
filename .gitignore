@@ -1,7 +1,12 @@
 .ipynb_checkpoints/
 .venv/
-*lock*
 outputs/
+
+# Editor lock files: Microsoft Office (~$name) and LibreOffice (.~lock.name#).
+# Deliberately not a broad "*lock*" — that also hid uv.lock, the only record of
+# the exact package versions the analysis was run with.
+~$*
+.~lock.*#
 
 # Python bytecode caches
 __pycache__/

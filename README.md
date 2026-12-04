@@ -19,7 +19,8 @@ uv run jupyter lab
 ```
 
 `uv` creates a local environment in `.venv`, so the libraries don't conflict with
-other projects.
+other projects. `uv sync` installs the exact package versions recorded in
+`uv.lock`, so the notebook runs against the same libraries it was last run with.
 
 ## Project layout
 
