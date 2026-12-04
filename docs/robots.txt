@@ -1,0 +1,7 @@
+# Everything is open to crawlers, including data/ — the map and the ranking are
+# rendered from those JSON files, so a robot that cannot fetch them sees empty
+# pages.
+User-agent: *
+Allow: /
+
+Sitemap: https://szkolypodstawowemazowieckie.pl/sitemap.xml

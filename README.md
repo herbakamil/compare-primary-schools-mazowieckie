@@ -27,6 +27,7 @@ other projects.
 notebooks/   analysis (how_to_measure_school_quality.ipynb)
 scripts/     geocode_schools.py  — geocode school addresses
              validate_export.py  — check the JSON exports against the source xlsx
+             make_og_image.py    — draw the link-preview image (docs/og-image.png)
 data/        input data (OKE xlsx files) + coordinate cache
 output/      xlsx files for analysts
 docs/        the map app (GitHub Pages); docs/data/ holds the JSON the app loads
@@ -97,11 +98,23 @@ After a new year of results is published:
    means the export and the source disagree — investigate before publishing.
    (Override the locations with `--data-dir` / `--docs-data`.)
 
-6. **Preview the map locally** before committing (see below) — the JSON is only
+6. **Redraw the link-preview image** (the picture shown when the site is shared
+   on Facebook, LinkedIn, WhatsApp…):
+
+   ```bash
+   uv run python scripts/make_og_image.py
+   ```
+
+   It plots one dot per school from the fresh `schools-base.json` into
+   `docs/og-image.png`. It also fails loudly if the data no longer supports the
+   texts used on the card and in the pages' `meta description` ("ponad 1700
+   szkół", "od 2021 roku") — in that case update both.
+
+7. **Preview the map locally** before committing (see below) — the JSON is only
    as good as it looks on the map.
 
-7. **Commit** the generated files in `docs/data/` and `output/`, plus
-   `data/school_coords.csv`.
+8. **Commit** the generated files in `docs/data/` and `output/`, plus
+   `data/school_coords.csv` and `docs/og-image.png`.
 
 ## Previewing the map locally
 

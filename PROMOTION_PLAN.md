@@ -145,14 +145,24 @@ zapytania o konkretne gminy i konkretne szkoły — patrz Faza 4.
 
 ### Faza 2 — techniczne SEO (jeden pakiet zmian po domenie)
 
-- [ ] tagi Open Graph (`og:title/description/image/url`) na 3 stronach +
+- [x] tagi Open Graph (`og:title/description/image/url`) na 3 stronach +
       obrazek 1200×630 w repo — naprawia wygląd linka na FB/LinkedIn/WhatsApp;
       UWAGA: już opublikowane posty nie odświeżą karty (LinkedIn zamraża ją
       w chwili publikacji) — działa dla wszystkich przyszłych udostępnień.
-- [ ] `meta description` per strona (to jest opis w wynikach Google).
-- [ ] `rel=canonical` per strona.
-- [ ] `robots.txt` (z własną domeną wreszcie w korzeniu, więc działający)
-      + `sitemap.xml` z adresami bezwzględnymi.
+      Zrobione 4.12.2026: obrazek `docs/og-image.png` rysuje skrypt
+      `scripts/make_og_image.py` z danych mapy (punkt = szkoła, kolory jak na
+      mapie), więc po corocznym odświeżeniu danych wystarczy go uruchomić.
+- [x] `meta description` per strona (to jest opis w wynikach Google).
+      Teksty celowo bez dokładnych liczb i zakresu lat („ponad 1700 szkół",
+      „od 2021 roku"), żeby nie zestarzały się po odświeżeniu danych.
+- [x] `rel=canonical` per strona (mapa: adres bez `index.html`; stare
+      `help.html` i `methodology.html` wskazują na `about.html`).
+- [x] `robots.txt` (z własną domeną wreszcie w korzeniu, więc działający)
+      + `sitemap.xml` z adresami bezwzględnymi (3 strony).
+- [x] tytuł strony „O serwisie" rozszerzony o „mapa i ranking szkół
+      podstawowych" — to jedyna dziś strona z tekstem, który robot może
+      przeczytać, a stary tytuł („O serwisie — Mazowieckie") nie mówił, czego
+      dotyczy.
 - [ ] Google Search Console: property typu **Domain**, weryfikacja rekordem
       TXT w DNS; zgłosić sitemap; „Request indexing" dla 3 stron.
 - [ ] pole About → Website w repo GitHub (dziś puste).

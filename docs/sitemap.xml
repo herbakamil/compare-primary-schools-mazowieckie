@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The three real pages, at their canonical addresses. help.html and
+     methodology.html are redirect stubs and are left out on purpose.
+     No <lastmod>: Google trusts it only when it is kept accurate, and a
+     hand-written date here would silently go stale. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://szkolypodstawowemazowieckie.pl/</loc></url>
+  <url><loc>https://szkolypodstawowemazowieckie.pl/ranking.html</loc></url>
+  <url><loc>https://szkolypodstawowemazowieckie.pl/about.html</loc></url>
+</urlset>

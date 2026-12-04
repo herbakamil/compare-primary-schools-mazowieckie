@@ -30,7 +30,8 @@ compare-primary-schools-mazowieckie/
 ├── notebooks/
 │   └── how_to_measure_school_quality.ipynb   # the analysis + export (run end to end)
 ├── scripts/
-│   └── geocode_schools.py                      # geocode addresses → data/school_coords.csv
+│   ├── geocode_schools.py                      # geocode addresses → data/school_coords.csv
+│   └── make_og_image.py                        # draw the link-preview card → docs/og-image.png
 ├── data/                                       # INPUT (read-only source data)
 │   ├── egzamin-osmoklasisty/                   # OKE xlsx files, one per year
 │   │   ├── 2021_-_*.xlsx
@@ -42,6 +43,7 @@ compare-primary-schools-mazowieckie/
 │   └── schools-{metric}.xlsx   × 4
 ├── docs/                                       # the map app (GitHub Pages serves this)
 │   ├── index.html, app.js, style.css           # the frontend (see MAP_APP_BRIEF.md)
+│   ├── robots.txt, sitemap.xml, og-image.png   # search / link-preview files (see below)
 │   └── data/                                   # JSON consumed by the app (notebook writes here)
 │       ├── schools-base.json
 │       └── schools-{metric}.json   × 4
@@ -532,6 +534,48 @@ UI, and must survive any frontend rewrite:
   naming a cause.
 - **Never invent coordinates.** If geocoding fails, `lat`/`lon` stay `null` and
   the school is omitted from the map. Never substitute approximate coordinates.
+
+### Search and link-preview metadata
+
+The site lives at **`https://szkolypodstawowemazowieckie.pl/`** (`docs/CNAME`).
+Each of the three pages (`index.html`, `ranking.html`, `about.html`) carries in
+its `<head>`: a `meta description`, a `rel=canonical`, the Open Graph tags
+(`og:type/locale/title/description/url/image` + image size and alt) and
+`twitter:card`. `docs/robots.txt` allows everything and names
+`docs/sitemap.xml`, which lists the three canonical addresses.
+
+Rules that are easy to break:
+
+- **Addresses are absolute and the domain is hard-coded** — canonical, `og:url`,
+  `og:image`, the sitemap and `robots.txt` all require it. A domain change means
+  editing: the three pages, the two redirect stubs (`help.html`,
+  `methodology.html`), `robots.txt`, `sitemap.xml`, `CNAME`, and the address
+  printed on the card in `scripts/make_og_image.py`.
+- **The canonical of the map is `/`, not `/index.html`.** Query strings
+  (`?metric=…`, `?lang=en`) are view state of the same page, so they all
+  canonicalise to the bare address. The English version is therefore not a
+  separately indexed page — deliberate: one address per page, Polish by default.
+- **The texts are static and Polish.** Link scrapers do not run JavaScript, so
+  the language toggle cannot reach them. `og:title` equals `<title>` and
+  `og:description` equals the `meta description` on every page.
+- **No exact counts or year ranges in the texts** ("ponad 1700 szkół", "od 2021
+  roku"), so the yearly refresh does not make them stale.
+  `scripts/make_og_image.py` asserts that the export still supports both claims
+  and tells you to update the card and the descriptions together when it fails.
+- **A new page needs its own description, canonical and Open Graph block, and a
+  line in `sitemap.xml`.** Redirect stubs stay out of the sitemap and point
+  their canonical at the page they redirect to.
+- **`data/` must stay crawlable.** The map and ranking render from the JSON; a
+  `Disallow` there would show robots empty pages.
+
+`docs/og-image.png` (1200×630) is drawn by `scripts/make_og_image.py` from
+`schools-base.json`: one dot per school with coordinates, coloured by the app's
+opening view (`mean` / `composite_min`) with the map's ±0.33σ class rule. No
+basemap, so no tile provider and no attribution line. The yellow is darker than
+the map's `#fde08a` (which vanishes on a white background). Dots are drawn in a
+fixed-seed shuffled order, so that the class drawn last does not paint dense
+Warsaw its own colour. Platforms cache the picture per address — after changing
+it visibly, rename the file (and the three `og:image` tags) to force a refresh.
 
 ## Global coding rules (apply everywhere)
 
