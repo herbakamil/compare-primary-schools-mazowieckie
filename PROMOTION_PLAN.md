@@ -50,10 +50,18 @@ Braki — i to one definiują ten plan:
 
 - **Zero indeksacji w Google.** Zapytanie `site:herbakamil.github.io/...`
   zwracało 0 wyników (weryfikacja 10.09.2026). Google nigdy strony nie znalazł.
-- **Treść niewidoczna dla robotów.** Mapa i ranking renderują się JavaScriptem
-  z JSON-a: surowy HTML strony głównej to 6 KB bez ani jednej nazwy szkoły.
-  Rodzic szukający „SP 114 Warszawa wyniki" nie ma czego znaleźć — tego ciągu
-  nie ma w żadnym HTML-u.
+- **Treść niewidoczna w surowym HTML.** Mapa i ranking renderują się
+  JavaScriptem z JSON-a: surowy HTML strony głównej to 6 KB bez ani jednej
+  nazwy szkoły. Robot, który nie uruchamia JavaScriptu, nie znajdzie ciągu
+  „SP 114 Warszawa" w żadnym pliku HTML.
+  **Korekta 4.12.2026:** Google JavaScript uruchamia. Test opublikowanego
+  adresu `ranking.html` w Search Console pokazał w wyrenderowanym HTML-u
+  wiersze rankingu z nazwami szkół, adresami i wynikami (ranking rysuje
+  wszystkie szkoły naraz, bez stronicowania). Czyli nazwy szkół są dla Google
+  osiągalne — ale wszystkie na jednej stronie, której tytuł i opis nie mówią
+  o żadnej konkretnej szkole ani miejscowości. Czy Google faktycznie
+  zindeksuje tę treść i pokaże ją na zapytania o pojedynczą szkołę, okaże się
+  dopiero po indeksacji (do sprawdzenia w Fazie 6).
 - Brak: własnej domeny, tagów Open Graph (link na FB/LinkedIn renderuje się
   bez opisu i miniatury), `meta description`, `sitemap.xml`, `robots.txt`
   (na GitHub Pages w podkatalogu i tak niemożliwy — wymaga własnej domeny),
@@ -160,11 +168,15 @@ zapytania o konkretne gminy i konkretne szkoły — patrz Faza 4.
 - [x] `robots.txt` (z własną domeną wreszcie w korzeniu, więc działający)
       + `sitemap.xml` z adresami bezwzględnymi (3 strony).
 - [x] tytuł strony „O serwisie" rozszerzony o „mapa i ranking szkół
-      podstawowych" — to jedyna dziś strona z tekstem, który robot może
-      przeczytać, a stary tytuł („O serwisie — Mazowieckie") nie mówił, czego
-      dotyczy.
-- [ ] Google Search Console: property typu **Domain**, weryfikacja rekordem
+      podstawowych" — to jedyna dziś strona z tekstem w surowym HTML
+      (czytelnym bez uruchamiania JavaScriptu), a stary tytuł („O serwisie —
+      Mazowieckie") nie mówił, czego dotyczy.
+- [x] Google Search Console: property typu **Domain**, weryfikacja rekordem
       TXT w DNS; zgłosić sitemap; „Request indexing" dla 3 stron.
+      Zrobione 4.12.2026: usługa typu Domena zweryfikowana (rekord TXT
+      w strefie OVH), mapa witryny zgłoszona i odczytana (3 strony), prośba
+      o zindeksowanie wysłana dla trzech adresów. Od tej daty liczymy
+      4–6 tygodni do przeglądu z Fazy 6.
 - [ ] pole About → Website w repo GitHub (dziś puste).
 
 ### Faza 3 — pomiar, e-mail, prywatność
