@@ -177,7 +177,9 @@ zapytania o konkretne gminy i konkretne szkoły — patrz Faza 4.
       w strefie OVH), mapa witryny zgłoszona i odczytana (3 strony), prośba
       o zindeksowanie wysłana dla trzech adresów. Od tej daty liczymy
       4–6 tygodni do przeglądu z Fazy 6.
-- [ ] pole About → Website w repo GitHub (dziś puste).
+- [x] pole About → Website w repo GitHub — ustawione 5.12.2026 na
+      `https://szkolypodstawowemazowieckie.pl/`, razem z opisem repo (EN)
+      i tematami (topics).
 
 ### Faza 3 — pomiar, e-mail, prywatność
 
