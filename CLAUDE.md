@@ -613,9 +613,11 @@ Rules that are easy to break:
   `#toggle-goatcounter` appended (per browser).
 - **The Privacy section of `about.html` (`#privacy`, PL + EN) describes exactly
   this.** Re-check it whenever any of these change: what `stats.js` sends, the
-  GoatCounter "Data collection" settings (the text assumes the defaults —
-  browser, system, language, country, screen width; individual page views
-  **off**), an external address a page loads (today: GitHub Pages hosting,
+  GoatCounter "Data collection" settings (the text describes the account as
+  set on 11 Dec 2026: browser, system, country, screen width — the defaults —
+  plus **region for Poland**, switched on by putting `PL` on the "collect
+  regions" list; **languages and individual page views are off**, as by
+  default), an external address a page loads (today: GitHub Pages hosting,
   unpkg.com for Leaflet, CARTO tiles, Nominatim on "Szukaj"), or anything the
   site starts to store in the browser (today: view settings in `localStorage`,
   never sent). None of these servers sets a cookie (checked 5 Dec 2026).

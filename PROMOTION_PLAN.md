@@ -192,8 +192,14 @@ zapytania o konkretne gminy i konkretne szkoły — patrz Faza 4.
       wersji tego punktu):
       - cena: darmowy przy „rozsądnym publicznym użyciu", także dla małych
         firm (nie tylko „dla niekomercyjnych");
-      - lokalizacja: na poziomie **kraju**, nie miast — podziału na
-        miejscowości z niego nie będzie;
+      - lokalizacja: domyślnie na poziomie **kraju**; region (dla Polski
+        spodziewane województwo) tylko dla krajów dopisanych do listy
+        w ustawieniach „Data collection" (domyślnie US, RU, CN — Polski tam
+        nie ma). Miast i miejscowości nie będzie w żadnym wariancie.
+        11.12.2026: na liście jest samo `PL`, więc region dla Polski jest
+        zbierany (do sprawdzenia w panelu, czy to faktycznie województwa);
+      - języki przeglądarek i pojedyncze odsłony („Individual pageviews") są
+        domyślnie wyłączone;
       - banner zgód: GoatCounter sam pisze, że zgoda „prawdopodobnie" nie jest
         wymagana, i zastrzega, że to nie porada prawna; cookies nie używa.
 
