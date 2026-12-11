@@ -210,7 +210,7 @@ zapytania o konkretne gminy i konkretne szkoły — patrz Faza 4.
       bez wybranej szkoły i wpisanej frazy. Własne wizyty wyłącza się raz na
       przeglądarkę, otwierając stronę z dopiskiem `#toggle-goatcounter`.
       Do potwierdzenia po wypchnięciu: pierwsze odsłony w panelu.
-- [ ] `kontakt@szkolypodstawowemazowieckie.pl` — skrzynka z darmowego
+- [x] `kontakt@szkolypodstawowemazowieckie.pl` — skrzynka z darmowego
       hostingu OVH wziętego razem z domeną (decyzja 26.11.2026; zamiast
       samego przekierowania u rejestratora lub Cloudflare Email Routing).
       Dwa kroki w panelu OVH: (1) „Create an email address" — skrzynka daje
@@ -218,8 +218,9 @@ zapytania o konkretne gminy i konkretne szkoły — patrz Faza 4.
       jako"; (2) przekierowanie tej skrzynki na prywatny Gmail z zaznaczonym
       „Keep a local copy" — odbiór. Przekierowanie zamiast pobierania poczty
       przez Gmaila, bo Google wycofuje „Sprawdzaj pocztę z innych kont" (POP)
-      i sam zaleca przekierowanie po stronie dostawcy. Po założeniu skrzynki:
-      adres na stronie „O serwisie".
+      i sam zaleca przekierowanie po stronie dostawcy.
+      Zrobione 11.12.2026: skrzynka działa, adres jest w nowej sekcji
+      „Kontakt" na stronie „O serwisie" (PL + EN).
 - [x] krótka sekcja „Prywatność" na stronie „O serwisie": zero cookies, co widzi
       statystyka, jakie zasoby ładują się z zewnątrz (kafelki mapy = CARTO
       widzi IP jak każdy serwer). To atut do powiedzenia wprost, nie obowiązek.

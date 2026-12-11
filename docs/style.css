@@ -108,7 +108,9 @@ body.page-about { display: block; height: auto; }
 .page-about ul { margin: 0.5rem 0; padding-left: 1.3rem; }
 .page-about li { margin: 0.3rem 0; }
 .page-about .swatch { vertical-align: middle; margin-right: 0.2rem; }
-.page-about a { color: #2166ac; }
+/* overflow-wrap: a last resort for long link texts on narrow screens, so
+   that they wrap instead of widening the page. */
+.page-about a { color: #2166ac; overflow-wrap: anywhere; }
 /* sections clear the sticky nav when reached via an anchor link */
 .page-about section { scroll-margin-top: 3.5rem; }
 
