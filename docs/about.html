@@ -64,6 +64,7 @@
         <li><a href="#caveat">Czego dane nie mówią</a></li>
         <li><a href="#sources">Kod i pełna analiza</a></li>
         <li><a href="#data-files">Dane do pobrania</a></li>
+        <li><a href="#privacy">Prywatność</a></li>
       </ul>
     </details>
     <details class="toc" open data-lang-block="en" hidden>
@@ -85,6 +86,7 @@
         <li><a href="#caveat">What the data does not say</a></li>
         <li><a href="#sources">Code and the full analysis</a></li>
         <li><a href="#data-files">Data files</a></li>
+        <li><a href="#privacy">Privacy</a></li>
       </ul>
     </details>
 
@@ -614,10 +616,95 @@
         </ul>
       </div>
     </section>
+
+    <!-- Keep this section in step with docs/stats.js (what a page view sends)
+         and with the external addresses the pages load. CLAUDE.md, "Visit
+         statistics and the Privacy section", lists what to re-check. -->
+    <section id="privacy">
+      <div data-lang-block="pl">
+        <h2>Prywatność</h2>
+        <ul>
+          <li>Strona nie używa cookies i nie wyświetla reklam. Nie ma kont ani logowania.</li>
+          <li>Ustawienia widoku (np. wybrana metryka, przedmiot, język) są zapisywane
+            w pamięci Twojej przeglądarki, żeby strona pamiętała je przy następnej wizycie.
+            Nie są nigdzie wysyłane.</li>
+          <li>Liczymy odwiedziny, żeby wiedzieć, czy i jak serwis jest używany. Robi to
+            <a target="_blank" rel="noopener" href="https://www.goatcounter.com/">GoatCounter</a>,
+            bez cookies:
+            <ul>
+              <li>przy otwarciu strony wysyłamy do niego: którą podstronę otwarto (mapę,
+                ranking czy tę stronę — bez informacji, którą szkołę oglądasz i czego
+                szukasz), adres strony, z której przyszedłeś, oraz szerokość ekranu;</li>
+              <li>jeśli link, którym tu trafiłeś, zawierał znacznik źródła (np. z którego
+                ogłoszenia pochodzi), wysyłamy też ten znacznik;</li>
+              <li>z samego zapytania GoatCounter odczytuje rodzaj przeglądarki, system,
+                język i kraj;</li>
+              <li>według <a target="_blank" rel="noopener" href="https://www.goatcounter.com/privacy">jego
+                polityki prywatności</a> nie zapisuje adresu IP (trzyma go w pamięci do
+                8 godzin, żeby nie liczyć tej samej wizyty kilka razy), a dane przechowuje
+                jako zbiorcze liczniki, a nie historię poszczególnych osób.</li>
+            </ul>
+          </li>
+          <li>Część zasobów pochodzi z zewnętrznych serwerów, które — jak każdy serwer —
+            widzą Twój adres IP:
+            <ul>
+              <li>sama strona jest hostowana w GitHub Pages;</li>
+              <li>mapa pobiera podkład z CARTO, a bibliotekę mapy z unpkg.com;</li>
+              <li>wyszukiwarka adresu na mapie: dopiero po kliknięciu „Szukaj” wpisany
+                adres trafia do Nominatim (OpenStreetMap), który znajduje jego
+                położenie.</li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+      <div data-lang-block="en" hidden>
+        <h2>Privacy</h2>
+        <ul>
+          <li>The site uses no cookies and shows no ads. There are no accounts and no
+            sign-in.</li>
+          <li>View settings (such as the chosen metric, subject and language) are saved in
+            your browser's storage, so that the site remembers them on your next visit.
+            They are not sent anywhere.</li>
+          <li>We count visits, to know whether and how the site is used. This is done by
+            <a target="_blank" rel="noopener" href="https://www.goatcounter.com/">GoatCounter</a>,
+            without cookies:
+            <ul>
+              <li>when a page opens, we send it: which page was opened (the map, the
+                ranking or this page — not which school you are looking at or what you
+                search for), the address of the page you came from, and your screen
+                width;</li>
+              <li>if the link that brought you here carried a source tag (for example,
+                which announcement it comes from), we send that tag as well;</li>
+              <li>from the request itself GoatCounter reads the browser type, the
+                operating system, the language and the country;</li>
+              <li>according to <a target="_blank" rel="noopener" href="https://www.goatcounter.com/privacy">its
+                privacy policy</a> it does not store the IP address (it keeps it in memory
+                for up to 8 hours, so as not to count the same visit several times), and it
+                stores the data as aggregate counts, not as a history of individual
+                people.</li>
+            </ul>
+          </li>
+          <li>Some resources come from external servers which — like any server — see your
+            IP address:
+            <ul>
+              <li>the site itself is hosted on GitHub Pages;</li>
+              <li>the map fetches its basemap from CARTO and the map library from
+                unpkg.com;</li>
+              <li>the address search on the map: only after you click “Search” is the
+                address you typed sent to Nominatim (OpenStreetMap), which finds its
+                location.</li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+    </section>
   </main>
 
   <button id="toc-fab" type="button" data-i18n-attr="aria-label|tocFabLabel" aria-label="Do spisu treści">↑</button>
 
+  <!-- stats.js must come before app.js: app.js rewrites the query string on
+       start, and stats.js reads the campaign tags from it first. -->
+  <script src="stats.js"></script>
   <script src="app.js"></script>
   <script src="about.js"></script>
 </body>

@@ -44,6 +44,7 @@ compare-primary-schools-mazowieckie/
 ├── docs/                                       # the map app (GitHub Pages serves this)
 │   ├── index.html, app.js, style.css           # the frontend (see MAP_APP_BRIEF.md)
 │   ├── robots.txt, sitemap.xml, og-image.png   # search / link-preview files (see below)
+│   ├── stats.js                                # visit statistics (GoatCounter; see below)
 │   └── data/                                   # JSON consumed by the app (notebook writes here)
 │       ├── schools-base.json
 │       └── schools-{metric}.json   × 4
@@ -576,6 +577,50 @@ the map's `#fde08a` (which vanishes on a white background). Dots are drawn in a
 fixed-seed shuffled order, so that the class drawn last does not paint dense
 Warsaw its own colour. Platforms cache the picture per address — after changing
 it visibly, rename the file (and the three `og:image` tags) to force a refresh.
+
+### Visit statistics and the Privacy section
+
+Visits are counted by **GoatCounter** (no cookies), through `docs/stats.js`,
+which every page loads. The file has two parts: a configuration block with the
+one constant `GOATCOUNTER_CODE` (the account code; **an empty string switches
+the statistics off** — nothing is sent), and GoatCounter's own `count.js`,
+vendored with two marked `SITE CHANGE` edits. The file's header records the
+upstream date and checksum and how to update the copy. The account is
+`szkolypodstawowemazowieckie`; its dashboard is
+`https://szkolypodstawowemazowieckie.goatcounter.com` (login required).
+
+Why a vendored copy and not `<script src="//gc.zgo.at/count.js">`: upstream
+sends the page's **whole query string** (for campaign detection). Here the query
+string is the view state — selected school, name search, filters
+(`MAP_APP_BRIEF.md` §9) — which the statistics have no use for. The copy
+forwards only the campaign tags GoatCounter documents (`utm_campaign`,
+`campaign`, `utm_source`, `ref`, `src`, `source`). So one page view sends: the
+canonical path, the referrer, the page title, the screen width, a
+headless-browser flag and campaign tags. GoatCounter officially supports
+self-hosting the script and guarantees the `/count` endpoint stays compatible.
+
+Rules that are easy to break:
+
+- **`stats.js` must load before `app.js`** (a plain, non-async `<script>` placed
+  first). `app.js` rewrites the query string on start (`history.replaceState`),
+  which drops unknown parameters — including campaign tags. `stats.js` reads
+  them once, at evaluation time.
+- **The path comes from `rel=canonical`.** That is what keeps view parameters
+  out of the statistics and makes `/` and `/index.html` one page. A page without
+  a canonical would be counted under its full address *with* the query string.
+- **Localhost is never counted** (upstream filter), so previews do not pollute
+  the numbers. Own visits on the live site: open any page once with
+  `#toggle-goatcounter` appended (per browser).
+- **The Privacy section of `about.html` (`#privacy`, PL + EN) describes exactly
+  this.** Re-check it whenever any of these change: what `stats.js` sends, the
+  GoatCounter "Data collection" settings (the text assumes the defaults —
+  browser, system, language, country, screen width; individual page views
+  **off**), an external address a page loads (today: GitHub Pages hosting,
+  unpkg.com for Leaflet, CARTO tiles, Nominatim on "Szukaj"), or anything the
+  site starts to store in the browser (today: view settings in `localStorage`,
+  never sent). None of these servers sets a cookie (checked 5 Dec 2026).
+- **A new page** (e.g. generated gmina pages) needs the `stats.js` tag and a
+  canonical to be counted correctly.
 
 ## Global coding rules (apply everywhere)
 

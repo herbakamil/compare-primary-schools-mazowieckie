@@ -183,15 +183,42 @@ zapytania o konkretne gminy i konkretne szkoły — patrz Faza 4.
 
 ### Faza 3 — pomiar, e-mail, prywatność
 
-- [ ] analityka bez cookies: **GoatCounter** (darmowy dla niekomercyjnych,
-      bez bannera zgód) — da odsłony, źródła wejść, miasta, urządzenia.
+- [x] analityka bez cookies: **GoatCounter** — da odsłony, źródła wejść,
+      przeglądarki/systemy, szerokości ekranów i kampanie (linki ze znacznikiem
+      `utm_source` / `utm_campaign` — przyda się w Fazie 5, bo WhatsApp
+      i komunikatory nie przekazują strony odsyłającej).
       Świadomie nie GA4: wymaga zgód i karmi Google danymi odwiedzających.
-- [ ] `kontakt@domena` → przekierowanie na prywatną skrzynkę (rejestrator
-      albo Cloudflare Email Routing — oba darmowe); wysyłka „w drugą stronę"
-      przez Gmail „Wyślij jako" + hasło aplikacji.
-- [ ] krótka sekcja „Prywatność" na stronie „O serwisie": zero cookies, co widzi
+      Sprawdzone w dokumentacji GoatCountera 5.12.2026 (korekty wcześniejszej
+      wersji tego punktu):
+      - cena: darmowy przy „rozsądnym publicznym użyciu", także dla małych
+        firm (nie tylko „dla niekomercyjnych");
+      - lokalizacja: na poziomie **kraju**, nie miast — podziału na
+        miejscowości z niego nie będzie;
+      - banner zgód: GoatCounter sam pisze, że zgoda „prawdopodobnie" nie jest
+        wymagana, i zastrzega, że to nie porada prawna; cookies nie używa.
+
+      Włączone 11.12.2026: konto `szkolypodstawowemazowieckie` (panel:
+      https://szkolypodstawowemazowieckie.goatcounter.com), kod w
+      `docs/stats.js`, wpięty w 3 strony. Do GoatCountera trafia tylko ścieżka
+      strony, strona odsyłająca, tytuł, szerokość ekranu i znacznik kampanii —
+      bez wybranej szkoły i wpisanej frazy. Własne wizyty wyłącza się raz na
+      przeglądarkę, otwierając stronę z dopiskiem `#toggle-goatcounter`.
+      Do potwierdzenia po wypchnięciu: pierwsze odsłony w panelu.
+- [ ] `kontakt@szkolypodstawowemazowieckie.pl` — skrzynka z darmowego
+      hostingu OVH wziętego razem z domeną (decyzja 26.11.2026; zamiast
+      samego przekierowania u rejestratora lub Cloudflare Email Routing).
+      Dwa kroki w panelu OVH: (1) „Create an email address" — skrzynka daje
+      login do serwera SMTP OVH, potrzebny do wysyłki z Gmaila przez „Wyślij
+      jako"; (2) przekierowanie tej skrzynki na prywatny Gmail z zaznaczonym
+      „Keep a local copy" — odbiór. Przekierowanie zamiast pobierania poczty
+      przez Gmaila, bo Google wycofuje „Sprawdzaj pocztę z innych kont" (POP)
+      i sam zaleca przekierowanie po stronie dostawcy. Po założeniu skrzynki:
+      adres na stronie „O serwisie".
+- [x] krótka sekcja „Prywatność" na stronie „O serwisie": zero cookies, co widzi
       statystyka, jakie zasoby ładują się z zewnątrz (kafelki mapy = CARTO
       widzi IP jak każdy serwer). To atut do powiedzenia wprost, nie obowiązek.
+      Zrobione 11.12.2026 (PL + EN), opublikowane razem z włączeniem
+      statystyk.
 
 ### Faza 4 — treść, którą Google ma co indeksować (największa dźwignia)
 
