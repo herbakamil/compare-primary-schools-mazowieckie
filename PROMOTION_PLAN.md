@@ -244,8 +244,8 @@ Plan:
       gminy z linkiem otwierającym pełną mapę w tym miejscu, kolejność szkół
       rok po roku oraz pozycja „Gminy" w górnym pasku. Zamiast „sąsiednich
       gmin" są linki do pozostałych gmin powiatu (danych o sąsiedztwie nie
-      mamy). Strony i `sitemap.xml` (teraz 221 adresów) pisze
-      `scripts/make_gmina_pages.py`, uruchamiany po każdym eksporcie danych.
+      mamy). Strony i `sitemap.xml` pisze jedno polecenie,
+      `scripts/make_static_pages.py`, uruchamiane po każdym eksporcie danych.
       Miasto i gmina wiejska o tej samej nazwie w jednym powiecie (13 stron,
       np. Garwolin, Mińsk Mazowiecki) zostają **celowo na jednej stronie**:
       rodzic porównuje szkoły z okolicy, nie jednostki administracyjnej.
@@ -254,16 +254,28 @@ Plan:
       zawiera typ gminy od 15.12.2026). Tego samego dnia pisownia powiatów
       i gmin została ujednolicona u źródła, w notebooku (plik z 2021 r.
       zapisywał powiaty małą literą).
-      Po wypchnięciu: mapa witryny w Search Console powinna pokazać 239
-      adresów (221 przed dodaniem dzielnic Warszawy) (Google sam ją odczyta ponownie; można też zgłosić ją jeszcze
-      raz).
-- [ ] **strony per szkoła** (1743) — długi ogon „SP 114 Warszawa wyniki";
+      Mapa witryny miała wtedy 221 adresów, po dodaniu dzielnic Warszawy 239,
+      a po dodaniu stron szkół ma 1982 (Google sam ją odczyta ponownie; można
+      też zgłosić ją jeszcze raz).
+- [x] **strony per szkoła** (1743) — długi ogon „SP 114 Warszawa wyniki";
       prawie pusta konkurencja na te frazy. Druga iteracja, po gminnych
       (ta sama maszyneria szablonowa). Bonus: wizyta z Google na stronę
       szkoły to ~10 KB zamiast 1,58 MB.
-- [ ] statyczny indeks wszystkich szkół (ścieżka odkrycia dla robota).
+      Zrobione 15.12.2026: **1743 strony** pod `/szkoly/<rspo>.html` (np.
+      `/szkoly/48848.html`), mediana 13 KB. Na stronie: wyniki z trzech
+      przedmiotów z klasą przy każdym, na tle dzielnicy lub gminy
+      i województwa; miejsce w województwie, gminie i dzielnicy; pięć
+      najbliższych szkół na małej mapie i w tabeli; wyniki rok po roku.
+      Nazwy szkół są zapisane zwykłą pisownią zamiast wersalików OKE. Mapa
+      (dymek szkoły) i ranking (szczegóły szkoły) mają link „Strona szkoły".
+      Wszystkie strony są w mapie witryny.
+- [x] statyczny indeks wszystkich szkół (ścieżka odkrycia dla robota).
       Spis gmin już jest (`/gminy/`); indeks szkół ma sens razem ze stronami
       szkół.
+      Zrobione 15.12.2026 bez osobnej strony: na stronach gmin i dzielnic
+      nazwa każdej szkoły prowadzi do jej strony, a spis gmin kończy się
+      sekcją „Gminy z jedną lub dwiema szkołami" ze 139 szkołami, które nie
+      mają strony gminnej. Do każdej z 1743 stron prowadzi zwykły link.
 - [x] znane ograniczenie: **Warszawa = 377 szkół (22%) bez dzielnicy** w danych
       OKE, więc frazy „szkoły podstawowe mokotów" poza zasięgiem; opcja:
       przypisanie dzielnic point-in-polygon z granic m.st. (mamy współrzędne

@@ -569,10 +569,13 @@
     window.location.href = rankingURL(rspo);
   }
 
-  // Links under the address in a popup: the school's row in the ranking and,
-  // when its gmina has one, the gmina page.
+  // Links under the address in a popup: the school's own page, its row in the
+  // ranking and, when its gmina or district has one, that page.
   function popupLinksHTML(school) {
-    const links = [`<a href="${rankingURL(school.rspo)}">${t('linkShowInRanking')}</a>`];
+    const links = [
+      `<a href="${schoolPageHref(school.rspo)}">${t('linkSchoolPage')}</a>`,
+      `<a href="${rankingURL(school.rspo)}">${t('linkShowInRanking')}</a>`,
+    ];
     const placePage = gminaPageLink(school);
     if (placePage) links.push(`<a href="${placePage.href}">${escapeHTML(placePage.label)}</a>`);
     return `<p class="popup-links">${links.join(' · ')}</p>`;

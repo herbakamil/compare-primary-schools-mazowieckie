@@ -307,12 +307,14 @@ assuming 0.
   applicable (§7).
   - **Warsaw schools show their district** next to the town in the address
     line: "Warszawa (Ursynów), ul. Wiolinowa 6" (`dzielnica` from the base file).
-  - **Links under the address:** "Pokaż w rankingu" (the ranking in the same
-    view, with this school selected) and, when the school's gmina has a static
-    page, "Strona gminy <nazwa>" — for a Warsaw school with a district, "Strona
-    dzielnicy <nazwa>" instead. Which places have a page comes from
-    `gminy/pages.json` (written by `scripts/make_gmina_pages.py`); if that list
-    fails to load, the link is simply absent.
+  - **Links under the address:** "Strona szkoły" (the school's static page,
+    `szkoly/<rspo>.html` — every school has one), "Pokaż w rankingu" (the
+    ranking in the same view, with this school selected) and, when the school's
+    gmina has a static page, "Strona gminy <nazwa>" — for a Warsaw school with a
+    district, "Strona dzielnicy <nazwa>" instead. Which places have a page comes
+    from `gminy/pages.json` (written by `scripts/make_static_pages.py`); if that
+    list fails to load, that link is simply absent. The static pages are Polish
+    only, which the English label of "Strona szkoły" says.
   - **Year-by-year history:** a button inside the popup ("Pokaż historię
     roczną") triggers the on-demand load (§8) and then shows, for this school
     under the selected metric:
@@ -390,9 +392,10 @@ Data sources for the ranking page:
 **must still appear** in the ranking page, marked e.g. "📍✗ brak lokalizacji",
 since they have valid scores.
 
-**Links in a school's detail panel** (the row expanded by a click): "Pokaż na
-mapie" — only when the school has coordinates — and, when its gmina has a static
-page, "Strona gminy <nazwa>" (same source as in the map popup).
+**Links in a school's detail panel** (the row expanded by a click): "Strona
+szkoły" (the school's static page), "Pokaż na mapie" — only when the school has
+coordinates — and, when its gmina has a static page, "Strona gminy <nazwa>"
+(same source as in the map popup).
 
 ---
 
@@ -560,7 +563,8 @@ compare-primary-schools-mazowieckie/
 │   ├── basemap.js              # tile address, key and attribution (every map)
 │   ├── style.css               # shared styles
 │   ├── gminy/                  # generated static gmina pages — see CLAUDE.md
-│   ├── gmina-map.js            # the small map on a gmina page
+│   ├── szkoly/                 # generated static school pages — see CLAUDE.md
+│   ├── gmina-map.js            # the small map on a gmina or school page
 │   └── data/                   # the notebook writes these directly — do not edit by hand
 │       ├── schools-base.json
 │       ├── schools-mean.json

@@ -303,6 +303,12 @@ async function loadGminaPages() {
   }
 }
 
+// Every school has a static page of its own (docs/szkoly/<rspo>.html, written by
+// scripts/make_static_pages.py from the same export the app loads).
+function schoolPageHref(rspo) {
+  return `szkoly/${rspo}.html`;
+}
+
 // The static page closest to a school: its district's page when it has one
 // (Warsaw), else its gmina's. Returns {href, label}, or null when the place has
 // no page (a gmina with fewer than three schools).
@@ -457,6 +463,7 @@ const I18N = {
     detailSecBase: 'Wynik za całość lat (baza)',
     detailWeakestNote: 'Pogrubienie = przedmiot z najniższym wynikiem (ten, który wyznacza composite_min), niezależnie od pokazywanej miary (wynik/pozycja/percentyl).',
     offMap: 'brak lokalizacji',
+    linkSchoolPage: 'Strona szkoły',
     linkShowInRanking: 'Pokaż w rankingu',
     linkShowOnMap: 'Pokaż na mapie',
     linkGminaPage: (gmina) => `Strona gminy ${gmina}`,
@@ -569,6 +576,7 @@ const I18N = {
     detailSecBase: 'Score across all years (base)',
     detailWeakestNote: 'Bold = the subject with the lowest score (the one that sets composite_min), regardless of the dimension shown (score/rank/percentile).',
     offMap: 'no location',
+    linkSchoolPage: 'School page (in Polish)',
     linkShowInRanking: 'Show in the ranking',
     linkShowOnMap: 'Show on the map',
     linkGminaPage: (gmina) => `Gmina page: ${gmina} (in Polish)`,

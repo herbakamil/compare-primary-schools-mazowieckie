@@ -305,10 +305,10 @@
   // all subjects, and numeric tables behind a toggle. Needs the per-metric
   // history file, which is fetched in the background from page load — so the
   // only time it is absent is while that fetch is still in flight.
-  // Links at the top of a school's detail panel: its place on the map (when it
-  // has coordinates) and, when its gmina has one, the gmina page.
+  // Links at the top of a school's detail panel: its own page, its place on the
+  // map (when it has coordinates) and, when its gmina or district has one, that page.
   function detailLinksHTML(row) {
-    const links = [];
+    const links = [`<a href="${schoolPageHref(row.rspo)}">${t('linkSchoolPage')}</a>`];
     if (row.hasCoords) links.push(`<a href="${mapURL(row.rspo)}">${t('linkShowOnMap')}</a>`);
     const placePage = gminaPageLink(row.school);
     if (placePage) links.push(`<a href="${placePage.href}">${escapeHTML(placePage.label)}</a>`);
