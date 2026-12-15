@@ -151,8 +151,9 @@ separate Python script). The app does **not** geocode schools.
 
 The offline geocoder (see `scripts/geocode_schools.py` and CLAUDE.md "Geocoding")
 **never plants a school on its town's centroid** as a fallback. If it can't
-find a street-level match inside the Mazowieckie bbox after multiple attempts,
-the school keeps `lat`/`lon` = null and stays off the map. So a missing-coords
+find a street-level match inside the Mazowieckie bbox — and in the school's own
+gmina and powiat, since village names repeat — after multiple attempts, the
+school keeps `lat`/`lon` = null and stays off the map. So a missing-coords
 school is genuinely missing — not "approximately somewhere in town".
 
 The app may use a geocoding API for **one thing only**: the **address search box**

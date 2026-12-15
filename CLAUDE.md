@@ -39,7 +39,9 @@ compare-primary-schools-mazowieckie/
 │   │   ├── 2022_-_*.xlsx
 │   │   ├── ...
 │   │   └── SOURCES.csv                          # provenance of each xlsx (see below)
-│   └── school_coords.csv                       # geocoding cache (rspo, address, lat, lon)
+│   ├── school_coords.csv                       # geocoding cache (rspo, address, lat, lon, district)
+│   ├── school_coords_unmapped.csv              # schools the geocoder could not place
+│   └── school_coords_audit.csv                 # last audit of the cached positions
 ├── output/                                     # OUTPUT for analysts (xlsx)
 │   └── schools-{metric}.xlsx   × 4
 ├── docs/                                       # the map app (GitHub Pages serves this)
@@ -458,31 +460,89 @@ real generation time when a file is actually written.
 
 Coordinates are **not** in the OKE data, so they are geocoded separately:
 
-- **Input**: `docs/data/schools-base.json` (rspo + address).
+- **Input**: `docs/data/schools-base.json` (rspo + address + gmina + powiat).
 - **Cache**: `data/school_coords.csv` with columns
-  `rspo, miejscowosc, ulica_nr, latitude, longitude`.
+  `rspo, miejscowosc, ulica_nr, latitude, longitude, dzielnica`
+  (`dzielnica` is filled for Warsaw only — see "Warsaw districts" below).
 - **Logic**: if an rspo is in the cache and its address is unchanged, keep the
   cached row **in its original CSV position**; if the address changed, re-geocode
   in place; new schools are **appended at the end**.
 - **Geocoder**: Nominatim (OpenStreetMap), 1.1 s between requests, with a
   Mazowieckie-biased multi-strategy lookup (see below).
-- **Flags**: `--limit N` (cap new requests, for testing), `--force` (ignore cache).
+- **Flags**: `--limit N` (cap new requests, for testing), `--force` (ignore
+  cache), `--audit` / `--regeocode-audited` (check and repair cached positions),
+  `--fill-districts` (Warsaw districts for cached positions).
 
 ### Lookup strategy (3 attempts, no centroid fallback)
 
-For each school the geocoder tries in order, and accepts the first result that
-falls inside the Mazowieckie bounding box (`lon 19.2–23.2`, `lat 51.0–53.6`):
+For each school the geocoder tries in order; within each attempt it looks at up
+to 5 results and accepts the first that falls inside the Mazowieckie bounding
+box (`lon 19.2–23.2`, `lat 51.0–53.6`) **and** lies in the school's own gmina
+and powiat (next subsection):
 
 1. **Structured query** — `street=<clean street>`, `city=<miejscowosc>`,
-   `state=województwo mazowieckie`, `country=Polska`, `countrycodes=pl`.
-2. **Free-text with viewbox** — `q="<clean street>, <miejscowosc>, województwo
-   mazowieckie, Polska"`, `viewbox=` Mazowsza, `bounded=1`.
+   `county=powiat <powiat>`, `state=województwo mazowieckie`, `country=Polska`,
+   `countrycodes=pl`.
+2. **Free-text with viewbox** — `q="<clean street>, <miejscowosc>, gmina <gmina>,
+   powiat <powiat>, województwo mazowieckie, Polska"`, `viewbox=` Mazowsza,
+   `bounded=1`.
 3. **Free-text with original prefixed street** — same as (2) but keeping the
    original `ul. X` form (some streets disambiguate better with the prefix).
+
+A city with powiat rights has no powiat to name, so its queries carry none.
+All queries ask for `addressdetails=1` — the check needs them.
 
 "Clean street" = the original `ulica_nr` with leading `ul./Ul./al./Al./pl./Pl./os./Os.`
 stripped. Results that land outside the Mazowieckie bbox are rejected even if
 returned (Nominatim's `state=` is sometimes a soft preference).
+
+### Every result must lie in the school's gmina and powiat
+
+Village names repeat across the voivodeship (several Michałówkas, Dąbrówkas,
+Nowa Wieś…), and "street + village + Mazowieckie" used to pick whichever came
+first. `administrative_problem` compares Nominatim's address details with the
+school's `gmina` and `powiat`:
+
+- powiat = `county` without the word "powiat"; for a city with powiat rights
+  (no `county` entry) the `city` name, which is also how OKE writes its powiat;
+- gmina = `municipality` without the word "gmina"; for a town that is a gmina of
+  its own (no `municipality` entry) the `town` / `city` name;
+- for the few gminas whose boundary Nominatim does not report at all (gmina
+  Baranów, powiat grodziski, in 2026) the powiat must match and the place must
+  be the school's own village.
+
+A school with no acceptable result gets empty coordinates — **a wrong place is
+worse than none**, the same principle as the missing centroid fallback.
+
+**Auditing the cache.** `--audit` reverse-geocodes every cached position
+(`zoom=10`, about 2 s each, an hour for the whole cache) and writes
+`data/school_coords_audit.csv` with a verdict per school; it changes nothing
+else. `--regeocode-audited` then empties the positions the audit marked
+`mismatch` and geocodes those schools again with the checks above. The report is
+meant to be read in between.
+
+The December 2026 audit (first one): of 1,731 positions, **63 lay in another
+gmina or powiat** — the same-named village elsewhere, by a median of 69 km. 60
+were re-geocoded to a verified position, 1 kept its position (its own address
+confirms the gmina; the audit's coarser lookup named the neighbouring one), and
+2 have no acceptable result and are off the map. Four more flags were false: the
+Baranów case above, which is why that rule exists.
+
+### Warsaw districts
+
+OKE gives no district, and Warsaw is 377 schools under one gmina name. The
+district is a property of the position: `lookup_district` reverse-geocodes the
+coordinates (`zoom=14`) and takes the address's `suburb` (or `city_district` /
+`borough`), **only if it is one of the 18 official districts**
+(`WARSAW_DISTRICTS`). It is stored in the cache's `dzielnica` column; the
+notebook exports it as `dzielnica` in `schools-base.json`.
+
+- A Warsaw school geocoded in a normal run gets its district in the same run.
+- `--fill-districts` fills it for cached Warsaw positions that have none.
+- No position → no district. Such a school is on the Warsaw page only.
+- The district is only as good as the position. The audit checks gmina and
+  powiat, not the district — a Warsaw school placed on the wrong street would get
+  the wrong district unnoticed.
 
 **The cache key strips the same prefix.** `normalize_address` (used to decide
 whether a cached row is still valid) applies `_strip_street_prefix`, so

@@ -83,6 +83,12 @@ After a new year of results is published:
    `data/school_coords.csv`. Unchanged addresses keep their cached coordinates.
    Geocoding is slow (~1 request/second), so run it only when new schools appear.
 
+   A result is accepted only if it lies in the school's own gmina and powiat
+   (village names repeat across the voivodeship); otherwise the school stays off
+   the map. A Warsaw school also gets its district, read from its position.
+   `--audit` re-checks every position already in the cache (about an hour) and
+   `--regeocode-audited` repairs the ones it flags.
+
 4. **Re-run the export cells** (or the whole notebook) so the fresh coordinates
    are merged into `schools-base.json`.
 

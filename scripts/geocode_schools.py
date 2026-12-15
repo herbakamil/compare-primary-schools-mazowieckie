@@ -17,7 +17,34 @@ Workflow
      either updated in place (changed address) or appended at the end (new RSPO).
 4. Writes the updated cache back to data/school_coords.csv.
 
-CSV columns: rspo, miejscowosc, ulica_nr, latitude, longitude
+CSV columns: rspo, miejscowosc, ulica_nr, latitude, longitude, dzielnica
+
+Warsaw districts
+----------------
+OKE gives no district, and Warsaw is 377 schools under one name. The district
+is a property of the position, so it is read from Nominatim for the school's
+coordinates and stored next to them (`dzielnica`; empty outside Warsaw). A
+school geocoded from now on gets it in the same run; for positions already in
+the cache:
+
+    uv run python scripts/geocode_schools.py --fill-districts
+
+Every result must lie in the school's own gmina and powiat
+---------------------------------------------------------
+Village names repeat across the voivodeship (there are several Michałówkas), so
+"street + village + Mazowieckie" is ambiguous. The queries therefore name the
+powiat, and a result is accepted only if Nominatim's address details place it in
+the school's gmina and powiat. A school with no acceptable result gets empty
+coordinates and stays off the map — a wrong place is worse than none.
+
+Positions already in the cache can be checked the same way:
+
+    uv run python scripts/geocode_schools.py --audit
+        reverse-geocodes every cached position (about 1 per second) and writes
+        data/school_coords_audit.csv; changes nothing else.
+    uv run python scripts/geocode_schools.py --regeocode-audited
+        geocodes again the schools that the audit found outside their gmina or
+        powiat, with the checks above.
 
 Usage
 -----
@@ -51,6 +78,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SCHOOLS_BASE_JSON = PROJECT_ROOT / 'docs' / 'data' / 'schools-base.json'
 COORDS_CSV = PROJECT_ROOT / 'data' / 'school_coords.csv'
 UNMAPPED_CSV = PROJECT_ROOT / 'data' / 'school_coords_unmapped.csv'
+AUDIT_CSV = PROJECT_ROOT / 'data' / 'school_coords_audit.csv'
 
 # Threshold for "suspicious shared-coordinate group". With the new strategy
 # we expect no shared coords at all — except for genuine cases (a school
@@ -59,6 +87,10 @@ UNMAPPED_CSV = PROJECT_ROOT / 'data' / 'school_coords_unmapped.csv'
 SHARED_COORD_WARN_THRESHOLD = 3
 
 NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search'
+NOMINATIM_REVERSE_URL = 'https://nominatim.openstreetmap.org/reverse'
+# Results asked for per query: the first one is not always in the right gmina,
+# so a few are inspected and the first that passes the checks is taken.
+RESULTS_PER_QUERY = 5
 REQUEST_DELAY_SECONDS = 1.1  # Nominatim usage policy: max 1 request/second
 
 # Mazowieckie voivodeship bounding box (lon_min, lat_min, lon_max, lat_max).
@@ -82,7 +114,48 @@ USER_AGENT_TEMPLATE = (
     'compare-primary-schools-mazowieckie/1.0 (school quality map; contact: {contact})'
 )
 
-CSV_COLUMNS = ['rspo', 'miejscowosc', 'ulica_nr', 'latitude', 'longitude']
+CSV_COLUMNS = ['rspo', 'miejscowosc', 'ulica_nr', 'latitude', 'longitude', 'dzielnica']
+
+# The only city in the data with districts, and its 18 official ones. A name
+# from Nominatim is stored only if it is one of these.
+CITY_WITH_DISTRICTS = 'Warszawa'
+WARSAW_DISTRICTS = (
+    'Bemowo',
+    'Białołęka',
+    'Bielany',
+    'Mokotów',
+    'Ochota',
+    'Praga-Południe',
+    'Praga-Północ',
+    'Rembertów',
+    'Śródmieście',
+    'Targówek',
+    'Ursus',
+    'Ursynów',
+    'Wawer',
+    'Wesoła',
+    'Wilanów',
+    'Włochy',
+    'Wola',
+    'Żoliborz',
+)
+# Address entries in which Nominatim may name the district.
+DISTRICT_ADDRESS_KEYS = ('suburb', 'city_district', 'borough')
+AUDIT_COLUMNS = [
+    'rspo',
+    'miejscowosc',
+    'ulica_nr',
+    'gmina',
+    'powiat',
+    'latitude',
+    'longitude',
+    'found_place',
+    'found_gmina',
+    'found_powiat',
+    'verdict',
+    'problem',
+]
+AUDIT_MISMATCH = 'mismatch'
 
 
 def normalize_address(miejscowosc: str | None, ulica_nr: str | None) -> str:
@@ -95,8 +168,7 @@ def normalize_address(miejscowosc: str | None, ulica_nr: str | None) -> str:
     OKE file stopped writing the prefix for ~570 schools, which would otherwise
     invalidate their cached coordinates for nothing.
     """
-    parts = [str(miejscowosc or '').strip(),
-             _strip_street_prefix(str(ulica_nr or '').strip())]
+    parts = [str(miejscowosc or '').strip(), _strip_street_prefix(str(ulica_nr or '').strip())]
     return '|'.join(p.lower() for p in parts)
 
 
@@ -133,98 +205,198 @@ def _in_mazowieckie(lat: float, lon: float) -> bool:
     return MAZ_LAT_MIN <= lat <= MAZ_LAT_MAX and MAZ_LON_MIN <= lon <= MAZ_LON_MAX
 
 
-def _nominatim_request(params: dict, user_agent: str) -> list:
-    """One Nominatim request. Returns the parsed JSON list (possibly empty)."""
-    url = f'{NOMINATIM_URL}?{urlencode(params)}'
-    request = Request(url, headers={'User-Agent': user_agent, 'Accept-Language': 'pl'})
+def _nominatim_get(url: str, params: dict, user_agent: str):
+    """One Nominatim request; the parsed JSON, or None if the request failed.
+
+    A failed request is reported and skipped rather than raised: one timeout
+    should not end a run of hundreds of requests. Callers must tell "no answer"
+    (None) from "an answer with no results".
+    """
+    request = Request(
+        f'{url}?{urlencode(params)}',
+        headers={'User-Agent': user_agent, 'Accept-Language': 'pl'},
+    )
     try:
         with urlopen(request, timeout=30) as response:
             return json.loads(response.read().decode('utf-8'))
     except Exception as exc:
         print(f'    request failed: {exc}', file=sys.stderr)
-        return []
+        return None
     finally:
         time.sleep(REQUEST_DELAY_SECONDS)
 
 
-def geocode_address(
-    miejscowosc: str | None, ulica_nr: str | None, user_agent: str
-) -> tuple[float, float] | None:
-    """Geocode a single address via Nominatim, biased to Mazowieckie.
+def normalize_name(name: str | None) -> str:
+    """Lower-case, trimmed, single-spaced — for comparing place names."""
+    return ' '.join(str(name or '').casefold().split())
 
-    Strategy (try in order, accept first result that lands inside Mazowieckie):
-      1. Structured query: street + city + state=Mazowieckie + country=Polska.
-      2. Free-text with viewbox-bounded Mazowieckie: "<street>, <city>, Mazowieckie".
-      3. Free-text with original prefixed street ("ul. X"), still viewbox-bounded.
 
-    There is **no** fallback to a town-only query. If no street-level match is
-    found within Mazowieckie, return None — the school will appear in the
-    ranking but stay off the map. Better than planting it on a city centroid
-    (the previous behaviour silently put 773 of 1,720 schools on top of each
-    other at the Pałac Kultury location and similar).
+def found_administrative_unit(address: dict) -> tuple[str, str]:
+    """(gmina, powiat) of a Nominatim address, as plain names.
+
+    Nominatim writes 'gmina Garwolin' / 'powiat garwoliński'. A town that is a
+    gmina of its own has no 'municipality' entry — its name is the gmina. A city
+    with powiat rights has no 'county' entry — its name is the powiat too, which
+    is also how OKE writes it.
     """
-    miejscowosc = (miejscowosc or '').strip()
-    ulica_raw = (ulica_nr or '').strip()
+    urban_name = normalize_name(address.get('city') or address.get('town'))
+    municipality = normalize_name(address.get('municipality'))
+    county = normalize_name(address.get('county'))
+    found_gmina = municipality.removeprefix('gmina ') if municipality else urban_name
+    found_powiat = county.removeprefix('powiat ') if county else urban_name
+    return found_gmina, found_powiat
+
+
+# Address entries that name the place itself (village, part of a town, …).
+PLACE_ADDRESS_KEYS = (
+    'village',
+    'hamlet',
+    'town',
+    'city',
+    'suburb',
+    'city_district',
+    'isolated_dwelling',
+    'neighbourhood',
+    'quarter',
+    'locality',
+)
+
+
+def administrative_problem(address: dict, miejscowosc: str, gmina: str, powiat: str) -> str:
+    """'' if the address lies in the given gmina and powiat, else what differs.
+
+    For a few gminas OpenStreetMap has no boundary that Nominatim reports (gmina
+    Baranów, powiat grodziski, in 2026): the address then names the powiat and
+    the village, but no gmina. In that case the powiat must match and the place
+    must be the school's own village — the next best evidence.
+    """
+    found_gmina, found_powiat = found_administrative_unit(address)
+    if found_powiat != normalize_name(powiat):
+        return f'powiat: found "{found_powiat}", expected "{normalize_name(powiat)}"'
+    if found_gmina:
+        if found_gmina != normalize_name(gmina):
+            return f'gmina: found "{found_gmina}", expected "{normalize_name(gmina)}"'
+        return ''
+    places = {normalize_name(address.get(key)) for key in PLACE_ADDRESS_KEYS} - {''}
+    if normalize_name(miejscowosc) in places or f'gmina {normalize_name(gmina)}' in places:
+        return ''
+    return (
+        f'gmina: not named in the address, and the place {sorted(places)} '
+        f'is not "{normalize_name(miejscowosc)}"'
+    )
+
+
+def district_from_address(address: dict) -> str:
+    """The Warsaw district named in a Nominatim address, or '' if it names none of the 18."""
+
+    def comparable(name: str | None) -> str:
+        return normalize_name(name).replace('-', ' ')
+
+    official_names = {comparable(name): name for name in WARSAW_DISTRICTS}
+    for key in DISTRICT_ADDRESS_KEYS:
+        found = comparable(address.get(key))
+        if found in official_names:
+            return official_names[found]
+    return ''
+
+
+def lookup_district(latitude, longitude, user_agent: str) -> str | None:
+    """District of a position in Warsaw.
+
+    '' if Nominatim names none of the 18 districts there; None if the request
+    failed (so that a later run can try again instead of recording "no district").
+    """
+    answer = _nominatim_get(
+        NOMINATIM_REVERSE_URL,
+        {
+            'lat': latitude,
+            'lon': longitude,
+            'format': 'json',
+            # Detailed enough for the district, coarse enough not to depend on
+            # one building.
+            'zoom': '14',
+            'addressdetails': '1',
+        },
+        user_agent,
+    )
+    address = (answer or {}).get('address')
+    return None if address is None else district_from_address(address)
+
+
+def geocode_address(school: dict, user_agent: str) -> tuple[float, float] | None:
+    """Geocode one school via Nominatim; accept only a result in its own gmina and powiat.
+
+    Strategy (try in order; within each, take the first of a few results that
+    lies inside Mazowieckie AND in the school's gmina and powiat):
+      1. Structured query: street + city + county (powiat) + state + country.
+      2. Free-text, viewbox-bounded: "<street>, <city>, gmina …, powiat …".
+      3. The same with the original prefixed street ("ul. X").
+
+    The powiat is what tells apart villages of the same name; the check on the
+    returned address is what guarantees it. A city with powiat rights has no
+    powiat to name, so its queries carry none.
+
+    There is **no** fallback to a town-only query. If nothing acceptable is
+    found, return None — the school will appear in the ranking but stay off the
+    map. Better than planting it on a city centroid (an earlier version silently
+    put 773 of 1,720 schools on top of each other) or in another village of the
+    same name (46 schools before the powiat was added).
+    """
+    miejscowosc = (school['miejscowosc'] or '').strip()
+    ulica_raw = (school['ulica_nr'] or '').strip()
+    gmina, powiat = school['gmina'], school['powiat']
     if not miejscowosc or not ulica_raw:
         return None  # no street → no street-level match possible
 
+    is_city_county = normalize_name(gmina) == normalize_name(powiat)
     street_clean = _strip_street_prefix(ulica_raw)
-    queries: list[dict] = []
+    area = (
+        'województwo mazowieckie, Polska'
+        if is_city_county
+        else f'gmina {gmina}, powiat {powiat.lower()}, województwo mazowieckie, Polska'
+    )
+    common = {
+        'format': 'json',
+        'limit': str(RESULTS_PER_QUERY),
+        'countrycodes': 'pl',
+        'addressdetails': '1',
+    }
+    bounded = {'viewbox': MAZ_VIEWBOX, 'bounded': '1'}
 
     # 1. Structured query — Nominatim prefers `street=<housenumber> <streetname>`
     #    or `street=<streetname> <housenumber>`; both forms work in practice.
-    queries.append(
-        {
-            'street': street_clean,
-            'city': miejscowosc,
-            'state': 'województwo mazowieckie',
-            'country': 'Polska',
-            'countrycodes': 'pl',
-            'format': 'json',
-            'limit': '1',
-        }
-    )
+    structured = {
+        'street': street_clean,
+        'city': miejscowosc,
+        'state': 'województwo mazowieckie',
+        'country': 'Polska',
+        **common,
+    }
+    if not is_city_county:
+        structured['county'] = f'powiat {powiat.lower()}'
+    queries: list[dict] = [structured]
 
     # 2. Free-text, viewbox-bounded to Mazowieckie.
-    queries.append(
-        {
-            'q': f'{street_clean}, {miejscowosc}, województwo mazowieckie, Polska',
-            'format': 'json',
-            'limit': '1',
-            'countrycodes': 'pl',
-            'viewbox': MAZ_VIEWBOX,
-            'bounded': '1',
-        }
-    )
+    queries.append({'q': f'{street_clean}, {miejscowosc}, {area}', **common, **bounded})
 
     # 3. Original "ul. X" form — some streets disambiguate better with the tag.
     if street_clean != ulica_raw:
-        queries.append(
-            {
-                'q': f'{ulica_raw}, {miejscowosc}, województwo mazowieckie, Polska',
-                'format': 'json',
-                'limit': '1',
-                'countrycodes': 'pl',
-                'viewbox': MAZ_VIEWBOX,
-                'bounded': '1',
-            }
-        )
+        queries.append({'q': f'{ulica_raw}, {miejscowosc}, {area}', **common, **bounded})
 
     for params in queries:
-        data = _nominatim_request(params, user_agent)
-        if not data:
-            continue
-        try:
-            lat = float(data[0]['lat'])
-            lon = float(data[0]['lon'])
-        except (KeyError, ValueError, TypeError):
-            continue
-        if not _in_mazowieckie(lat, lon):
-            # The query had a Mazowieckie hint but the chosen result drifted
-            # outside the bbox (this can happen with `state=` if Nominatim
-            # treats it as a soft preference). Reject and try next strategy.
-            continue
-        return lat, lon
+        results = _nominatim_get(NOMINATIM_URL, params, user_agent) or []
+        for result in results:
+            try:
+                lat = float(result['lat'])
+                lon = float(result['lon'])
+            except (KeyError, ValueError, TypeError):
+                continue
+            if not _in_mazowieckie(lat, lon):
+                # `state=` is only a soft preference for Nominatim.
+                continue
+            if administrative_problem(result.get('address', {}), miejscowosc, gmina, powiat):
+                continue  # another place of the same name
+            return lat, lon
 
     return None
 
@@ -238,7 +410,7 @@ def load_existing_cache(path: Path) -> list[dict]:
 
 
 def load_schools(path: Path) -> list[dict]:
-    """Load schools (rspo, miejscowosc, ulica_nr) from schools-base.json."""
+    """Load schools (rspo, address, gmina, powiat) from schools-base.json."""
     if not path.exists():
         raise FileNotFoundError(
             f'{path} not found. Run the analysis notebook first to generate it.'
@@ -247,8 +419,10 @@ def load_schools(path: Path) -> list[dict]:
     return [
         {
             'rspo': school['rspo'],
-            'miejscowosc': school.get('miejscowosc'),
-            'ulica_nr': school.get('ulica_nr'),
+            'miejscowosc': school['miejscowosc'],
+            'ulica_nr': school['ulica_nr'],
+            'gmina': school['gmina'],
+            'powiat': school['powiat'],
         }
         for school in payload['schools']
     ]
@@ -331,6 +505,139 @@ def report_shared_coords(rows: list[dict], warn_threshold: int) -> list[tuple]:
     ]
     groups.sort(reverse=True)
     return groups
+
+
+# ── Audit: are the cached positions in the right gmina and powiat? ───────────
+
+
+def audit_cache(
+    schools: list[dict], cached_rows: list[dict], user_agent: str, report_path: Path
+) -> None:
+    """Reverse-geocode every cached position and report those outside their gmina or powiat.
+
+    Writes one row per checked school to `report_path` (verdict: ok / mismatch /
+    unchecked, the last when the request failed). Changes nothing in the cache:
+    the report is meant to be looked at before `--regeocode-audited` acts on it.
+    """
+    schools_by_rspo = {school['rspo']: school for school in schools}
+    to_check = [
+        row
+        for row in cached_rows
+        if row['latitude'] and row['longitude'] and int(row['rspo']) in schools_by_rspo
+    ]
+    print(
+        f'Auditing {len(to_check):,} cached positions (about {len(to_check) * REQUEST_DELAY_SECONDS / 60:.0f} minutes)'
+    )
+
+    verdict_counts = {'ok': 0, AUDIT_MISMATCH: 0, 'unchecked': 0}
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    with report_path.open('w', newline='', encoding='utf-8') as report_file:
+        writer = csv.DictWriter(report_file, fieldnames=AUDIT_COLUMNS)
+        writer.writeheader()
+        for index, row in enumerate(to_check, start=1):
+            school = schools_by_rspo[int(row['rspo'])]
+            # zoom=10 asks for the address down to the town/village — enough for
+            # the gmina and powiat, and it does not depend on a nearby building.
+            answer = _nominatim_get(
+                NOMINATIM_REVERSE_URL,
+                {
+                    'lat': row['latitude'],
+                    'lon': row['longitude'],
+                    'format': 'json',
+                    'zoom': '10',
+                    'addressdetails': '1',
+                },
+                user_agent,
+            )
+            address = (answer or {}).get('address')
+            if address is None:
+                verdict, problem, found_place, found_gmina, found_powiat = (
+                    'unchecked',
+                    'no answer',
+                    '',
+                    '',
+                    '',
+                )
+            else:
+                problem = administrative_problem(
+                    address, school['miejscowosc'], school['gmina'], school['powiat']
+                )
+                verdict = AUDIT_MISMATCH if problem else 'ok'
+                found_gmina, found_powiat = found_administrative_unit(address)
+                found_place = (
+                    address.get('village') or address.get('town') or address.get('city') or ''
+                )
+            verdict_counts[verdict] += 1
+            writer.writerow(
+                {
+                    'rspo': row['rspo'],
+                    'miejscowosc': school['miejscowosc'],
+                    'ulica_nr': school['ulica_nr'],
+                    'gmina': school['gmina'],
+                    'powiat': school['powiat'],
+                    'latitude': row['latitude'],
+                    'longitude': row['longitude'],
+                    'found_place': found_place,
+                    'found_gmina': found_gmina,
+                    'found_powiat': found_powiat,
+                    'verdict': verdict,
+                    'problem': problem,
+                }
+            )
+            report_file.flush()  # an interrupted audit keeps what it has checked
+            if problem:
+                print(
+                    f'  rspo={row["rspo"]} {school["miejscowosc"]}, {school["ulica_nr"]}: {problem}'
+                )
+            if index % 100 == 0:
+                print(f'  [{index:,}/{len(to_check):,}] {verdict_counts}', flush=True)
+
+    print(f'\nAudit written to {report_path}: {verdict_counts}')
+
+
+def fill_districts(schools: list[dict], rows: list[dict], user_agent: str) -> int:
+    """Look up the district of every Warsaw school that has coordinates but no district yet.
+
+    Fills the rows in place and returns how many were filled. A failed request
+    leaves the row as it was, so the next run retries it.
+    """
+    warsaw_rspos = {school['rspo'] for school in schools if school['gmina'] == CITY_WITH_DISTRICTS}
+    to_fill = [
+        row
+        for row in rows
+        if int(row['rspo']) in warsaw_rspos
+        and row['latitude']
+        and row['longitude']
+        and not row.get('dzielnica')
+    ]
+    print(f'Looking up the district of {len(to_fill):,} schools in {CITY_WITH_DISTRICTS}')
+    filled = 0
+    for index, row in enumerate(to_fill, start=1):
+        district = lookup_district(row['latitude'], row['longitude'], user_agent)
+        if district:
+            row['dzielnica'] = district
+            filled += 1
+        else:
+            reason = (
+                'request failed' if district is None else 'no official district at this position'
+            )
+            print(f'  rspo={row["rspo"]} {row["miejscowosc"]}, {row["ulica_nr"]}: {reason}')
+        if index % 50 == 0:
+            print(f'  [{index:,}/{len(to_fill):,}]', flush=True)
+    print(f'Filled {filled:,} of {len(to_fill):,}')
+    return filled
+
+
+def load_audit_mismatches(report_path: Path) -> set[int]:
+    """RSPOs the audit found outside their gmina or powiat."""
+    if not report_path.exists():
+        sys.exit(f'ERROR: {report_path} not found — run with --audit first.')
+    with report_path.open(newline='', encoding='utf-8') as report_file:
+        return {
+            int(row['rspo'])
+            for row in csv.DictReader(report_file)
+            if row['verdict'] == AUDIT_MISMATCH
+        }
 
 
 # ── Refactored pipeline: plan → run → summary → reports ─────────────────────
@@ -454,7 +761,10 @@ def run_geocoding_loop(
             f'  [{index:>4,}/{n_total:,} ({pct:5.1f}%)] {label} rspo={rspo}: '
             f'{school["miejscowosc"]}, {school["ulica_nr"]}'
         )
-        coords = geocode_address(school['miejscowosc'], school['ulica_nr'], user_agent)
+        coords = geocode_address(school, user_agent)
+        district = ''
+        if coords and school['gmina'] == CITY_WITH_DISTRICTS:
+            district = lookup_district(coords[0], coords[1], user_agent) or ''
         if action == 'update':
             updated_count += 1
         else:
@@ -466,6 +776,7 @@ def run_geocoding_loop(
             'ulica_nr': school['ulica_nr'],
             'latitude': coords[0] if coords else '',
             'longitude': coords[1] if coords else '',
+            'dzielnica': district,
         }
 
         if index % save_every == 0 and index < n_total:
@@ -498,6 +809,17 @@ def emit_post_run_reports(rows: list[dict], unmapped_path: Path, warn_threshold:
         print('  find the school, copy the lat/lon, paste into the cache by hand.')
     else:
         print(f'✓ All schools mapped. {unmapped_path.name} is empty.')
+
+    districts = [row.get('dzielnica') or '' for row in rows]
+    if any(districts):
+        from collections import Counter
+
+        per_district = Counter(district for district in districts if district)
+        print()
+        print(
+            f'Districts on file for {sum(per_district.values()):,} schools: '
+            + ', '.join(f'{name} {count}' for name, count in sorted(per_district.items()))
+        )
 
     shared = report_shared_coords(rows, warn_threshold)
     print()
@@ -537,6 +859,24 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help='Skip geocoding entirely. Re-emit the unmapped CSV '
         'and shared-coords report from the current cache.',
     )
+    parser.add_argument(
+        '--audit',
+        action='store_true',
+        help='Reverse-geocode every cached position and write '
+        'data/school_coords_audit.csv listing those outside their gmina or powiat. '
+        'Changes nothing else.',
+    )
+    parser.add_argument(
+        '--fill-districts',
+        action='store_true',
+        help=f'Look up the district of every {CITY_WITH_DISTRICTS} school that has '
+        'coordinates but no district on file, and write it to the cache.',
+    )
+    parser.add_argument(
+        '--regeocode-audited',
+        action='store_true',
+        help='Geocode again the schools that --audit reported as mismatches.',
+    )
     return parser.parse_args(argv)
 
 
@@ -561,6 +901,25 @@ def main() -> None:
         f'Existing cache: {len(existing_rows):,} rows'
         + (' (ignored due to --force)' if args.force else '')
     )
+
+    if args.audit:
+        audit_cache(schools, existing_rows, user_agent, AUDIT_CSV)
+        return
+
+    if args.fill_districts:
+        fill_districts(schools, existing_rows, user_agent)
+        write_cache(COORDS_CSV, existing_rows)
+        emit_post_run_reports(existing_rows, UNMAPPED_CSV, SHARED_COORD_WARN_THRESHOLD)
+        return
+
+    if args.regeocode_audited:
+        # A position outside the school's gmina or powiat is invalid: emptying it
+        # is what queues the school for geocoding again (see plan_geocoding).
+        mismatched = load_audit_mismatches(AUDIT_CSV)
+        for row in existing_rows:
+            if int(row['rspo']) in mismatched:
+                row['latitude'] = row['longitude'] = ''
+        print(f'{len(mismatched):,} audited mismatches queued for geocoding again')
 
     plan = plan_geocoding(schools, existing_rows, args.limit)
     result = run_geocoding_loop(plan, user_agent, COORDS_CSV)
