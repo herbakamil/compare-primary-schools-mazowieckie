@@ -256,7 +256,9 @@ assuming 0.
   users are on phones.
 - **Top nav:** link to the ranking page (`ranking.html`). Carry the current
   metric/subject/language through the link as URL params (§9) so switching pages
-  preserves the user's selection.
+  preserves the user's selection — and the selected school, when a popup is
+  open, so the ranking highlights it. The ranking's link back to the map does
+  the same in the other direction.
 - **Initial view:** fit-to-bounds across all geocoded schools (`map.fitBounds`
   on the lat/lon array). This covers Mazowieckie naturally and adapts if the
   dataset is ever extended. No hard-coded centre/zoom.
@@ -303,6 +305,14 @@ assuming 0.
   name, public/private, town + street, n_years, and for the selected metric the
   per-subject score / rank / pct plus composite_min. Show a warning badge if
   applicable (§7).
+  - **Warsaw schools show their district** next to the town in the address
+    line: "Warszawa (Ursynów), ul. Wiolinowa 6" (`dzielnica` from the base file).
+  - **Links under the address:** "Pokaż w rankingu" (the ranking in the same
+    view, with this school selected) and, when the school's gmina has a static
+    page, "Strona gminy <nazwa>" — for a Warsaw school with a district, "Strona
+    dzielnicy <nazwa>" instead. Which places have a page comes from
+    `gminy/pages.json` (written by `scripts/make_gmina_pages.py`); if that list
+    fails to load, the link is simply absent.
   - **Year-by-year history:** a button inside the popup ("Pokaż historię
     roczną") triggers the on-demand load (§8) and then shows, for this school
     under the selected metric:
@@ -349,8 +359,9 @@ localStorage (§9).
 
 A sortable, filterable **table** — this is where numeric ranks are allowed (the
 map is not). Supports both browsing the full list and searching by name or
-location — the text filter matches name, town, street, gmina **and** powiat
-(e.g. "Vizja", "STO", "powiat pruszkowski").
+location — the text filter matches name, town, street, gmina, powiat **and**
+Warsaw district (e.g. "Vizja", "STO", "pruszkowski", "Ursynów"). The town cell of
+a Warsaw school shows its district in small type.
 
 Per school row, show (in this column order):
 - **Base rank** for the selected (metric, subject), school name, town, street,
@@ -378,6 +389,10 @@ Data sources for the ranking page:
 **Schools without coordinates** (lat/lon null) are excluded from the map but
 **must still appear** in the ranking page, marked e.g. "📍✗ brak lokalizacji",
 since they have valid scores.
+
+**Links in a school's detail panel** (the row expanded by a click): "Pokaż na
+mapie" — only when the school has coordinates — and, when its gmina has a static
+page, "Strona gminy <nazwa>" (same source as in the map popup).
 
 ---
 

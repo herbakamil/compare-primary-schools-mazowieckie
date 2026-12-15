@@ -269,7 +269,9 @@
   function renderPopup(school) {
     const { metric } = state;
     const pub = isPublic(school) ? t('popupPublic') : t('popupPrivate');
-    const addr = [school.miejscowosc, school.ulica_nr].filter(Boolean).join(', ');
+    // Warsaw schools carry their district: "Warszawa (Ursynów), ul. Wiolinowa 6".
+    const town = school.dzielnica ? `${school.miejscowosc} (${school.dzielnica})` : school.miejscowosc;
+    const addr = [town, school.ulica_nr].filter(Boolean).join(', ');
 
     const rowsHTML = CORE_SUBJECTS.map(subj => {
       const cell = school.scores[metric]?.[subj];
@@ -299,6 +301,7 @@
       <div class="popup-school">
         <h3>${escapeHTML(school.name)}</h3>
         <p class="addr">${escapeHTML(addr)} · ${pub} · ${school.n_years} ${t('popupYears')}</p>
+        ${popupLinksHTML(school)}
         <table>
           <thead><tr><th></th><th>${t('popupScore')}</th><th>${t('popupRank')}</th><th>${t('popupPct')}${helpIconHTML('helpPct')}</th></tr></thead>
           <tbody>${rowsHTML}${compositeHTML}</tbody>
@@ -549,15 +552,30 @@
     }
   }
 
-  // Off-map school (no coordinates): hand off to the ranking, which selects and
-  // scrolls to it. Carry metric/subject/lang so the ranking opens in the same view.
-  function goToSchoolInRanking(rspo) {
+  // Address of the ranking in the current view (metric/subject/lang), with the
+  // given school selected — the ranking highlights it and scrolls to it.
+  function rankingURL(rspo) {
     const usp = new URLSearchParams();
     if (state.metric  !== DEFAULTS.metric)  usp.set('metric',  state.metric);
     if (state.subject !== DEFAULTS.subject) usp.set('subject', state.subject);
     if (state.lang    !== DEFAULTS.lang)    usp.set('lang',    state.lang);
-    usp.set('school', rspo);
-    window.location.href = 'ranking.html?' + usp.toString();
+    if (rspo != null) usp.set('school', rspo);
+    const qs = usp.toString();
+    return 'ranking.html' + (qs ? '?' + qs : '');
+  }
+
+  // Off-map school (no coordinates): hand off to the ranking.
+  function goToSchoolInRanking(rspo) {
+    window.location.href = rankingURL(rspo);
+  }
+
+  // Links under the address in a popup: the school's row in the ranking and,
+  // when its gmina has one, the gmina page.
+  function popupLinksHTML(school) {
+    const links = [`<a href="${rankingURL(school.rspo)}">${t('linkShowInRanking')}</a>`];
+    const placePage = gminaPageLink(school);
+    if (placePage) links.push(`<a href="${placePage.href}">${escapeHTML(placePage.label)}</a>`);
+    return `<p class="popup-links">${links.join(' · ')}</p>`;
   }
 
   function wireSchoolFind() {
@@ -802,17 +820,11 @@
   }
 
   function wireNavLinks() {
-    // Carry metric/subject/lang to the ranking page nav link.
+    // Carry metric/subject/lang and the selected school to the ranking page nav
+    // link — the ranking's link back to the map does the same.
     const link = document.querySelector('.topnav nav a[href="ranking.html"]');
     if (!link) return;
-    const update = () => {
-      const usp = new URLSearchParams();
-      if (state.metric  !== DEFAULTS.metric)  usp.set('metric',  state.metric);
-      if (state.subject !== DEFAULTS.subject) usp.set('subject', state.subject);
-      if (state.lang    !== DEFAULTS.lang)    usp.set('lang',    state.lang);
-      const qs = usp.toString();
-      link.href = 'ranking.html' + (qs ? '?' + qs : '');
-    };
+    const update = () => { link.href = rankingURL(state.selectedSchool); };
     update();
     // Re-update on any nav-affecting state change. Simpler than wiring observers:
     // recompute on any pointerdown over the link.
@@ -838,7 +850,8 @@
     setLang(state.lang);
     initMap();
     try {
-      await loadBaseData();
+      // The gmina-page list is tiny and never fails the start (app.js).
+      await Promise.all([loadBaseData(), loadGminaPages()]);
     } catch (e) {
       console.error(e);
       document.body.innerHTML = '<p style="padding:1rem">Nie udało się wczytać danych: ' + e.message + '</p>';

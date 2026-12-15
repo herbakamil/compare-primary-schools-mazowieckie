@@ -286,7 +286,10 @@ body.page-about { display: block; height: auto; }
   overflow-x: hidden;
 }
 .popup-school h3 { margin: 0 0 0.35rem 0; font-size: 1rem; }
-.popup-school .addr { color: var(--text-muted); font-size: 0.85rem; margin: 0 0 0.5rem 0; }
+.popup-school .addr { color: var(--text-muted); font-size: 0.85rem; margin: 0 0 0.3rem 0; }
+/* Links to the school's row in the ranking and to its gmina page. Leaflet's
+   own popup rule would give the paragraph a large margin. */
+.leaflet-popup-content .popup-school p.popup-links { font-size: 0.85rem; margin: 0 0 0.5rem 0; }
 .popup-school table { border-collapse: collapse; font-size: 0.85rem; width: 100%; }
 .popup-school th, .popup-school td { padding: 2px 6px; text-align: left; border-bottom: 1px solid #eee; }
 .popup-school th { font-weight: 600; }
@@ -534,6 +537,7 @@ table.ranking-table tr.detail-row > td {
   max-width: 1100px;
   box-sizing: border-box;
 }
+.detail-links { margin: 0 0 0.5rem 0; }
 .detail-traj { margin-bottom: 0.6rem; line-height: 1.9; }
 .traj-item { display: inline-block; margin-right: 0.5rem; white-space: nowrap; }
 .detail-counts { color: var(--text-muted); margin-left: 0.4rem; }

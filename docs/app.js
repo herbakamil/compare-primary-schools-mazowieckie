@@ -284,6 +284,40 @@ async function loadMetricData(metric) {
   return metricCache[metric];
 }
 
+// Gmina pages: which place has a static page under gminy/, and its address.
+// scripts/make_gmina_pages.py writes the list next to the pages, so the rule for
+// page addresses lives in one place. The links it enables are an extra: if the
+// list cannot be loaded, the map and the ranking work without them, and the
+// console says why.
+// Keys: "<powiat>|<gmina>" for a gmina page, "<powiat>|<gmina>|<dzielnica>" for
+// the page of a Warsaw district; values: the page slug.
+let gminaPages = {};
+
+async function loadGminaPages() {
+  try {
+    const res = await fetch('gminy/pages.json');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    gminaPages = await res.json();
+  } catch (e) {
+    console.warn('gminy/pages.json not loaded — links to gmina pages are off:', e.message);
+  }
+}
+
+// The static page closest to a school: its district's page when it has one
+// (Warsaw), else its gmina's. Returns {href, label}, or null when the place has
+// no page (a gmina with fewer than three schools).
+function gminaPageLink(school) {
+  const gminaKey = school.powiat + '|' + school.gmina;
+  const districtSlug = school.dzielnica ? gminaPages[gminaKey + '|' + school.dzielnica] : null;
+  if (districtSlug) {
+    return { href: `gminy/${districtSlug}.html`, label: t('linkDistrictPage', school.dzielnica) };
+  }
+  const gminaSlug = gminaPages[gminaKey];
+  return gminaSlug
+    ? { href: `gminy/${gminaSlug}.html`, label: t('linkGminaPage', school.gmina) }
+    : null;
+}
+
 // -----------------------------------------------------------------------------
 // URL state + localStorage persistence
 
@@ -423,6 +457,10 @@ const I18N = {
     detailSecBase: 'Wynik za całość lat (baza)',
     detailWeakestNote: 'Pogrubienie = przedmiot z najniższym wynikiem (ten, który wyznacza composite_min), niezależnie od pokazywanej miary (wynik/pozycja/percentyl).',
     offMap: 'brak lokalizacji',
+    linkShowInRanking: 'Pokaż w rankingu',
+    linkShowOnMap: 'Pokaż na mapie',
+    linkGminaPage: (gmina) => `Strona gminy ${gmina}`,
+    linkDistrictPage: (district) => `Strona dzielnicy ${district}`,
     rowsShown: (n, total) => `${n} z ${total} szkół`,
     dataYears: (lo, hi) => `Egzamin ósmoklasisty ${lo}–${hi}`,
     historyLoading: 'Ładowanie szczegółowych danych…',
@@ -531,6 +569,10 @@ const I18N = {
     detailSecBase: 'Score across all years (base)',
     detailWeakestNote: 'Bold = the subject with the lowest score (the one that sets composite_min), regardless of the dimension shown (score/rank/percentile).',
     offMap: 'no location',
+    linkShowInRanking: 'Show in the ranking',
+    linkShowOnMap: 'Show on the map',
+    linkGminaPage: (gmina) => `Gmina page: ${gmina} (in Polish)`,
+    linkDistrictPage: (district) => `District page: ${district} (in Polish)`,
     rowsShown: (n, total) => `${n} of ${total} schools`,
     dataYears: (lo, hi) => `8th-grade exam ${lo}–${hi}`,
     historyLoading: 'Loading detailed data…',

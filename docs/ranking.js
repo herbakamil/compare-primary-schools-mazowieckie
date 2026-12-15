@@ -135,6 +135,7 @@
       town: school.miejscowosc,
       gmina: school.gmina,
       powiat: school.powiat,
+      district: school.dzielnica,   // Warsaw only; null elsewhere
       pub: isPublic(school),
       n_years: school.n_years,
       hasCoords: school.lat != null && school.lon != null,
@@ -163,7 +164,8 @@
         const inStreet = (r.street || '').toLowerCase().includes(q);
         const inGmina = (r.gmina || '').toLowerCase().includes(q);
         const inPowiat = (r.powiat || '').toLowerCase().includes(q);
-        if (!inName && !inTown && !inStreet && !inGmina && !inPowiat) return false;
+        const inDistrict = (r.district || '').toLowerCase().includes(q);
+        if (!inName && !inTown && !inStreet && !inGmina && !inPowiat && !inDistrict) return false;
       }
       // Drop rows where the view's score is missing — they can't be ranked here.
       if (r.score == null) return false;
@@ -303,11 +305,22 @@
   // all subjects, and numeric tables behind a toggle. Needs the per-metric
   // history file, which is fetched in the background from page load — so the
   // only time it is absent is while that fetch is still in flight.
+  // Links at the top of a school's detail panel: its place on the map (when it
+  // has coordinates) and, when its gmina has one, the gmina page.
+  function detailLinksHTML(row) {
+    const links = [];
+    if (row.hasCoords) links.push(`<a href="${mapURL(row.rspo)}">${t('linkShowOnMap')}</a>`);
+    const placePage = gminaPageLink(row.school);
+    if (placePage) links.push(`<a href="${placePage.href}">${escapeHTML(placePage.label)}</a>`);
+    return links.length ? `<p class="detail-links">${links.join(' · ')}</p>` : '';
+  }
+
   function renderDetailRow(row) {
     const colspan = COLUMNS.length;
     const hist = histByMetric[state.metric]?.schools?.[String(row.rspo)];
     if (!hist) {
       return `<tr class="detail-row"><td colspan="${colspan}">
+        ${detailLinksHTML(row)}
         <span class="muted small">${t(historyError ? 'historyFailed' : 'historyLoading')}</span>
       </td></tr>`;
     }
@@ -377,6 +390,7 @@
 
     return `<tr class="detail-row"><td colspan="${colspan}">
       <div class="detail-panel">
+        ${detailLinksHTML(row)}
         <div class="detail-traj">
           <strong>${t('detailClassByYear', t('subject_' + subj))}:</strong> ${trajBadges}
           <span class="detail-counts">(${countSummary})</span>
@@ -411,7 +425,7 @@
       const mainRow = `<tr data-rspo="${r.rspo}"${selected ? ' class="highlight"' : ''}>
         <td class="num">${r.rank ?? '—'}</td>
         <td>${escapeHTML(r.name)}${offMap}</td>
-        <td>${escapeHTML(r.town || '')}</td>
+        <td>${escapeHTML(r.town || '')}${r.district ? ` <span class="muted small">${escapeHTML(r.district)}</span>` : ''}</td>
         <td>${escapeHTML(r.street || '')}</td>
         <td>${pubLabel}</td>
         <td class="num">${r.n_years}${r.n_years < 3 ? ` <span class="warn-icon" title="${escapeHTML(t('warnShortHistory'))}">⚠️</span>` : ''}</td>
@@ -656,18 +670,22 @@
     });
   }
 
+  // Address of the map in the current view (metric/subject/lang), with the given
+  // school selected — the map pans to it and opens its popup.
+  function mapURL(rspo) {
+    const usp = new URLSearchParams();
+    if (state.metric  !== DEFAULTS.metric)  usp.set('metric',  state.metric);
+    if (state.subject !== DEFAULTS.subject) usp.set('subject', state.subject);
+    if (state.lang    !== DEFAULTS.lang)    usp.set('lang',    state.lang);
+    if (rspo != null) usp.set('school', rspo);
+    const qs = usp.toString();
+    return 'index.html' + (qs ? '?' + qs : '');
+  }
+
   function wireNavLinks() {
     const link = document.querySelector('.topnav nav a[href="index.html"]');
     if (!link) return;
-    const update = () => {
-      const usp = new URLSearchParams();
-      if (state.metric  !== DEFAULTS.metric)  usp.set('metric',  state.metric);
-      if (state.subject !== DEFAULTS.subject) usp.set('subject', state.subject);
-      if (state.lang    !== DEFAULTS.lang)    usp.set('lang',    state.lang);
-      if (state.selectedSchool != null)       usp.set('school',  state.selectedSchool);
-      const qs = usp.toString();
-      link.href = 'index.html' + (qs ? '?' + qs : '');
-    };
+    const update = () => { link.href = mapURL(state.selectedSchool); };
     update();
     link.addEventListener('pointerdown', update);
   }
@@ -679,7 +697,8 @@
     resolveInitialState();
     setLang(state.lang);
     try {
-      await loadBaseData();
+      // The gmina-page list is tiny and never fails the start (app.js).
+      await Promise.all([loadBaseData(), loadGminaPages()]);
     } catch (e) {
       console.error(e);
       document.body.innerHTML = '<p style="padding:1rem">Nie udało się wczytać danych: ' + e.message + '</p>';
