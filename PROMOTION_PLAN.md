@@ -246,10 +246,12 @@ Plan:
       gmin" są linki do pozostałych gmin powiatu (danych o sąsiedztwie nie
       mamy). Strony i `sitemap.xml` (teraz 221 adresów) pisze
       `scripts/make_gmina_pages.py`, uruchamiany po każdym eksporcie danych.
-      Znane ograniczenie: miasto i gmina wiejska o tej samej nazwie
-      w jednym powiecie są na jednej stronie (13 stron, np. Garwolin, Mińsk
-      Mazowiecki). Od 15.12.2026 eksport zawiera typ gminy, więc strony mogą
-      zacząć je rozróżniać — do zrobienia. Tego samego dnia pisownia powiatów
+      Miasto i gmina wiejska o tej samej nazwie w jednym powiecie (13 stron,
+      np. Garwolin, Mińsk Mazowiecki) zostają **celowo na jednej stronie**:
+      rodzic porównuje szkoły z okolicy, nie jednostki administracyjnej.
+      Taka strona nazywa obie gminy, przy każdej szkole podaje, do której
+      należy, i pokazuje osobne średnie dla miasta i gminy wiejskiej (eksport
+      zawiera typ gminy od 15.12.2026). Tego samego dnia pisownia powiatów
       i gmin została ujednolicona u źródła, w notebooku (plik z 2021 r.
       zapisywał powiaty małą literą).
       Po wypchnięciu: mapa witryny w Search Console powinna pokazać 221

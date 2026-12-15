@@ -11,9 +11,11 @@ year by year. A small map of the gmina's schools (docs/gmina-map.js) is added on
 top by JavaScript; the page works without it.
 
 One page per (powiat, gmina name) with at least MINIMUM_SCHOOLS_PER_PAGE
-schools. The export has no gmina *type*, so a town and the rural gmina of the
-same name in the same powiat (e.g. Ciechanów) land on one page; the page says so
-and the "Miejscowość" column tells the schools apart.
+schools. A town and the rural gmina of the same name in the same powiat (e.g.
+Garwolin) are two gminas but share one page on purpose: a parent compares the
+schools of the neighbourhood, not of an administrative unit. Such a page names
+both, says under each school which one it belongs to, and gives each its own
+average.
 
 Everything shown uses the app's opening view — metric `mean`, i.e. plain
 percentages — so the numbers match what a visitor then sees on the map and in
@@ -117,6 +119,16 @@ MINIMUM_SCHOOLS_PER_PAGE = 3
 # The app's two reliability warnings (warningsFor in docs/map.js).
 SHORT_HISTORY_YEARS = 3
 
+# Gmina types as OKE writes them (CLAUDE.md, "Administrative names and gmina
+# types also differ between years"). The first two are whole gminas; a page
+# whose schools carry exactly these two holds a town and the rural gmina of the
+# same name. The other three describe an urban-rural gmina.
+TOWN_TYPE = 'Gmina miejska'
+RURAL_TYPE = 'Gmina wiejska'
+KNOWN_GMINA_TYPES = {TOWN_TYPE, RURAL_TYPE, 'Miasto', 'Obszar wiejski', 'Gmina miejsko - wiejska'}
+# How the two parts of such a page are called under a school's name.
+PART_LABELS = {TOWN_TYPE: 'miasto', RURAL_TYPE: 'gmina wiejska'}
+
 # Cities with powiat rights: OKE writes the city name in the powiat column.
 CITY_COUNTIES = {'Warszawa', 'Radom', 'Płock', 'Siedlce', 'Ostrołęka'}
 
@@ -155,6 +167,7 @@ def load_schools(base_json_path: Path) -> tuple[pd.DataFrame, dict]:
             'ulica_nr': school['ulica_nr'],
             'gmina': school['gmina'],
             'powiat': school['powiat'],
+            'typ_gminy': school['typ_gminy'],
             'lat': school['lat'],
             'lon': school['lon'],
         }
@@ -166,6 +179,10 @@ def load_schools(base_json_path: Path) -> tuple[pd.DataFrame, dict]:
 
     assert (schools['lat'].isna() == schools['lon'].isna()).all(), 'a school has half a position'
     schools['has_coordinates'] = schools['lat'].notna()
+
+    assert schools['typ_gminy'].notna().all(), 'a school has no gmina type'
+    unknown_types = set(schools['typ_gminy']) - KNOWN_GMINA_TYPES
+    assert not unknown_types, f'gmina types this script does not know: {unknown_types}'
 
     assert schools['rspo'].is_unique, 'rspo repeats in schools-base.json'
     assert set(schools['is_public'].unique()) <= {'Tak', 'Nie'}, schools['is_public'].unique()
@@ -274,8 +291,26 @@ def polish_sort_key(text: str) -> list[int]:
 
 def build_units(schools: pd.DataFrame) -> pd.DataFrame:
     """One row per (powiat, gmina name): size, page address and display names."""
-    units = schools.groupby(['powiat', 'gmina'], as_index=False).agg(school_count=('rspo', 'size'))
+    units = schools.groupby(['powiat', 'gmina'], as_index=False).agg(
+        school_count=('rspo', 'size'), gmina_types=('typ_gminy', frozenset)
+    )
     units['is_city_county'] = units['powiat'] == units['gmina']
+
+    # A town and the rural gmina of the same name: the unit's schools carry
+    # exactly the two whole-gmina types. A town type mixed with anything else
+    # would be a combination this script has not seen — stop rather than guess.
+    town_and_rural = frozenset({TOWN_TYPE, RURAL_TYPE})
+    units['is_town_and_rural_pair'] = units['gmina_types'].map(
+        lambda types: types == town_and_rural
+    )
+    town_mixed_with_other = units['gmina_types'].map(
+        lambda types: TOWN_TYPE in types and len(types) > 1
+    )
+    unexpected_mix = units[town_mixed_with_other & ~units['is_town_and_rural_pair']]
+    assert unexpected_mix.empty, (
+        'unexpected mix of gmina types: '
+        f'{unexpected_mix[["powiat", "gmina", "gmina_types"]].to_dict("records")}'
+    )
     assert set(units.loc[units['is_city_county'], 'powiat']) == CITY_COUNTIES, (
         'the set of cities with powiat rights changed: '
         f'{sorted(units.loc[units["is_city_county"], "powiat"])}'
@@ -296,12 +331,22 @@ def build_units(schools: pd.DataFrame) -> pd.DataFrame:
     gmina_slugs = units['gmina'].map(slugify)
 
     # Where the unit sits, for the sentence under the page heading: 'gmina Belsk
-    # Duży, powiat grójecki', or 'miasto Radom na prawach powiatu' for the five
-    # cities (calling those 'gmina Radom' would be correct but reads oddly).
-    units['location_phrase'] = np.where(
-        units['is_city_county'],
-        'miasto ' + units['gmina'] + ' na prawach powiatu',
-        'gmina ' + units['gmina'] + ', ' + units['powiat_phrase'],
+    # Duży, powiat grójecki'; 'miasto Garwolin i gmina wiejska Garwolin, powiat
+    # garwoliński' for a town and the rural gmina of the same name; 'miasto Radom
+    # na prawach powiatu' for the five cities (calling those 'gmina Radom' would
+    # be correct but reads oddly).
+    units['location_phrase'] = np.select(
+        [units['is_city_county'], units['is_town_and_rural_pair']],
+        [
+            'miasto ' + units['gmina'] + ' na prawach powiatu',
+            'miasto '
+            + units['gmina']
+            + ' i gmina wiejska '
+            + units['gmina']
+            + ', '
+            + units['powiat_phrase'],
+        ],
+        default='gmina ' + units['gmina'] + ', ' + units['powiat_phrase'],
     )
     units['slug'] = np.where(
         needs_powiat, gmina_slugs + '-powiat-' + units['powiat'].map(slugify), gmina_slugs
@@ -324,7 +369,27 @@ def build_units(schools: pd.DataFrame) -> pd.DataFrame:
         f'{len(without_page)} units with fewer than {MINIMUM_SCHOOLS_PER_PAGE} schools get none '
         f'({without_page["school_count"].sum()} schools).'
     )
+    pairs_with_page = units[units['has_page'] & units['is_town_and_rural_pair']]
+    print(
+        f'{len(pairs_with_page)} pages hold a town and the rural gmina of the same name: '
+        f'{", ".join(sorted(pairs_with_page["gmina"], key=polish_sort_key))}'
+    )
     return units
+
+
+def add_part_labels(schools: pd.DataFrame, units: pd.DataFrame) -> pd.DataFrame:
+    """'miasto' / 'gmina wiejska' for schools on a town-and-rural page, '' elsewhere."""
+    with_unit = schools.merge(
+        units[['powiat', 'gmina', 'is_town_and_rural_pair']],
+        on=['powiat', 'gmina'],
+        how='left',
+        validate='many_to_one',
+    )
+    assert with_unit['is_town_and_rural_pair'].notna().all(), 'a school matches no unit'
+    in_pair = with_unit['is_town_and_rural_pair'].astype(bool)
+    part_labels = with_unit['typ_gminy'].map(PART_LABELS)
+    assert part_labels[in_pair].notna().all(), 'a school on a town-and-rural page has another type'
+    return with_unit.assign(part_label=part_labels.where(in_pair, ''))
 
 
 # --- The app's colour rule, second copy (first copy: docs/app.js) -------------
@@ -502,6 +567,15 @@ def format_score(value: float) -> str:
     return f'{value:.1f}'.replace('.', ',')
 
 
+def school_count_phrase(count: int) -> str:
+    """Polish plural: '1 szkoła', '3 szkoły', '5 szkół', '12 szkół', '22 szkoły'."""
+    if count == 1:
+        return '1 szkoła'
+    if count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14):
+        return f'{count} szkoły'
+    return f'{count} szkół'
+
+
 def format_difference(value: float) -> str:
     """Signed difference with a real minus sign: '+2,1' / '−0,4'."""
     rounded = round(value, 1)
@@ -640,6 +714,44 @@ def render_map_block(unit, unit_schools: pd.DataFrame, bounds: list[list[float]]
 """
 
 
+def render_pair_comparison_table(unit_schools: pd.DataFrame, voivodeship_means: pd.Series) -> str:
+    """Comparison for a town-and-rural page: each gmina's own average, then both together."""
+    groups = [
+        ('Miasto', unit_schools[unit_schools['typ_gminy'] == TOWN_TYPE]),
+        ('Gmina wiejska', unit_schools[unit_schools['typ_gminy'] == RURAL_TYPE]),
+        ('Razem', unit_schools),
+    ]
+    header_cells = ''.join(
+        f'<th scope="col" class="num">{label}<br>'
+        f'<span class="of-total">{school_count_phrase(len(group))}</span></th>'
+        for label, group in groups
+    )
+    rows = []
+    for subject in ALL_SUBJECTS:
+        voivodeship_mean = voivodeship_means[f'score_{subject}']
+        cells = ''.join(
+            f'<td class="num">{format_score(group[f"score_{subject}"].mean())}% '
+            f'<span class="of-total">'
+            f'{format_difference(group[f"score_{subject}"].mean() - voivodeship_mean)}</span></td>'
+            for _, group in groups
+        )
+        rows.append(
+            f'          <tr><th scope="row">{SUBJECT_LABELS[subject]}</th>{cells}'
+            f'<td class="num">{format_score(voivodeship_mean)}%</td></tr>'
+        )
+    return f"""      <div class="table-wrap">
+        <table class="comparison-table comparison-table-parts">
+          <thead>
+            <tr><th scope="col">Przedmiot</th>{header_cells}
+              <th scope="col" class="num">Woje&shy;wództwo</th></tr>
+          </thead>
+          <tbody>
+{chr(10).join(rows)}
+          </tbody>
+        </table>
+      </div>"""
+
+
 def render_comparison_table(unit_schools: pd.DataFrame, voivodeship_means: pd.Series) -> str:
     rows = []
     for subject in ALL_SUBJECTS:
@@ -670,9 +782,11 @@ def render_school_cell(school) -> str:
     address = escape(f'{school.miejscowosc}, {school.ulica_nr}')
     ownership = 'publiczna' if school.is_public == 'Tak' else 'niepubliczna'
     map_link = f' · <a href="../?school={school.rspo}">mapa</a>' if school.has_coordinates else ''
+    # On a page holding a town and the rural gmina of the same name: which one.
+    part = f' · {school.part_label}' if school.part_label else ''
     return (
         f'<a href="../ranking.html?school={school.rspo}">{escape(school.name)}</a>'
-        f'<br><span class="school-details">{address} · {ownership}{map_link}</span>'
+        f'<br><span class="school-details">{address}{part} · {ownership}{map_link}</span>'
     )
 
 
@@ -812,6 +926,24 @@ def render_gmina_page(
     bounds = map_bounds(unit_schools)
     with_map = bounds is not None
 
+    if unit.is_town_and_rural_pair:
+        comparison_table = render_pair_comparison_table(unit_schools, voivodeship_means)
+        comparison_note = (
+            ' Mniejszą czcionką — różnica względem województwa w punktach procentowych.'
+        )
+        coverage = (
+            f'Strona obejmuje dwie gminy o tej samej nazwie: miasto {escape(unit.gmina)} '
+            f'i gminę wiejską {escape(unit.gmina)} ({escape(unit.powiat_phrase)}). Pod nazwą '
+            'każdej szkoły podano, do której z nich należy.'
+        )
+    else:
+        comparison_table = render_comparison_table(unit_schools, voivodeship_means)
+        comparison_note = ''
+        coverage = (
+            'Strona obejmuje szkoły, które w tych danych mają wpisaną gminę '
+            f'„{escape(unit.gmina)}” ({escape(unit.powiat_phrase)}).'
+        )
+
     return (
         render_head(title, description, f'{PAGES_URL}/{unit.slug}.html', with_map)
         + f"""
@@ -823,10 +955,10 @@ def render_gmina_page(
 
     <section id="porownanie">
       <h2>Na tle województwa</h2>
-{render_comparison_table(unit_schools, voivodeship_means)}
+{comparison_table}
       <p class="note">Średni wynik w procentach. Każda szkoła liczy się jednakowo, niezależnie
         od liczby uczniów; wynik szkoły to średnia ze wszystkich lat, w których ma dane.
-        „Najsłabszy przedmiot” to najniższy z trzech wyników szkoły.</p>
+        „Najsłabszy przedmiot” to najniższy z trzech wyników szkoły.{comparison_note}</p>
     </section>
 
     <section id="szkoly">
@@ -865,10 +997,7 @@ def render_gmina_page(
 
     <section id="o-danych">
       <h2>Skąd te liczby</h2>
-      <p>Wyniki pochodzą z arkuszy publikowanych przez OKE Warszawa. Strona obejmuje szkoły,
-        które w tych danych mają wpisaną gminę „{escape(unit.gmina)}”
-        ({escape(unit.powiat_phrase)}). Jeśli miasto i otaczająca je gmina wiejska noszą tę samą
-        nazwę, ich szkoły są tu razem — miejscowość jest podana pod nazwą szkoły.</p>
+      <p>Wyniki pochodzą z arkuszy publikowanych przez OKE Warszawa. {coverage}</p>
       <p>Wyniki egzaminu opisują osiągnięcia uczniów; nie mówią, dlaczego szkoły się różnią.
         Więcej: <a href="../about.html#caveat">Czego dane nie mówią</a> i
         <a href="../about.html#metrics">jak liczone są wyniki</a>.</p>
@@ -991,6 +1120,7 @@ def main() -> None:
     schools = add_page_columns(schools, leave_one_out_range, metadata)
     yearly = rank_within_unit_per_year(single_year, schools)
     units = build_units(schools)
+    schools = add_part_labels(schools, units)
     units_with_pages = units[units['has_page']]
 
     arguments.output_dir.mkdir(parents=True, exist_ok=True)

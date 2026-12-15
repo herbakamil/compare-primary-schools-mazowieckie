@@ -811,6 +811,11 @@ body.page-gmina { display: block; height: auto; }
   .page-gmina .gmina-map { height: 360px; }
   .page-gmina main { padding: 1rem 0.8rem; }
   .page-gmina h1 { font-size: 1.3rem; }
+  /* The comparison table of a town-and-rural page has five columns: let its
+     headers wrap and put the difference under the value, so that the
+     voivodeship column stays on screen. */
+  .page-gmina .comparison-table-parts th.num { white-space: normal; }
+  .page-gmina .comparison-table-parts td .of-total { display: block; }
   .page-gmina th,
   .page-gmina td { padding: 0.3rem 0.4rem; }
 }

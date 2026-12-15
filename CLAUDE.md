@@ -673,12 +673,17 @@ deleted.
 What a page is:
 
 - **Unit = (powiat, gmina name)** with at least 3 schools: 217 pages plus an
-  index, covering 1,604 of 1,743 schools on the 2021–2026 data. The pages do
-  **not use the gmina type yet**, so a town and the rural gmina of the same name
-  in one powiat share a page (13 pages, e.g. Garwolin, Mińsk Mazowiecki; the
-  page says so). `typ_gminy` is in `schools-base.json` since December 2026, so
-  the pages can start telling the two apart — mind that addresses already
-  published should not change.
+  index, covering 1,604 of 1,743 schools on the 2021–2026 data.
+- **A town and the rural gmina of the same name share a page on purpose** (two
+  gminas in one powiat, e.g. Garwolin, Mińsk Mazowiecki — 13 pages). A parent
+  compares the schools of the neighbourhood, not of an administrative unit, and
+  the 68 urban-rural gminas keep town and villages together anyway; splitting
+  would also leave five schools without a page. Such a page is recognised by its
+  schools carrying exactly the types `Gmina miejska` and `Gmina wiejska`. It
+  names both gminas under the heading, says under each school which one it
+  belongs to, and gives each its own average next to the joint one. Any other
+  mix that includes `Gmina miejska` stops the script — a combination nobody has
+  looked at yet.
 - **Address** `gminy/<slug>.html`; the slug is the gmina name without
   diacritics. A name used in two powiats gets `-powiat-<powiat>` — decided over
   *all* units, also those too small for a page, so that addresses stay stable.
