@@ -31,7 +31,8 @@ compare-primary-schools-mazowieckie/
 │   └── how_to_measure_school_quality.ipynb   # the analysis + export (run end to end)
 ├── scripts/
 │   ├── geocode_schools.py                      # geocode addresses → data/school_coords.csv
-│   └── make_og_image.py                        # draw the link-preview card → docs/og-image.png
+│   ├── make_og_image.py                        # draw the link-preview card → docs/og-image.png
+│   └── make_gmina_pages.py                     # write docs/gminy/*.html and docs/sitemap.xml
 ├── data/                                       # INPUT (read-only source data)
 │   ├── egzamin-osmoklasisty/                   # OKE xlsx files, one per year
 │   │   ├── 2021_-_*.xlsx
@@ -45,6 +46,9 @@ compare-primary-schools-mazowieckie/
 │   ├── index.html, app.js, style.css           # the frontend (see MAP_APP_BRIEF.md)
 │   ├── robots.txt, sitemap.xml, og-image.png   # search / link-preview files (see below)
 │   ├── stats.js                                # visit statistics (GoatCounter; see below)
+│   ├── basemap.js                              # tile address + key, shared by every map
+│   ├── gmina-map.js                            # the small map on a gmina page
+│   ├── gminy/                                  # GENERATED gmina pages + index (see below)
 │   └── data/                                   # JSON consumed by the app (notebook writes here)
 │       ├── schools-base.json
 │       └── schools-{metric}.json   × 4
@@ -233,8 +237,9 @@ The ±0.33σ band is wider than the multi-year base score's own year-to-year noi
 old 5-class scheme (extra ±1.5σ "saturated" cutoffs) was dropped — ±1.5σ was
 arbitrary and median-angielski left class A empty (centre + 1.5σ > 100).
 
-A **gradient toggle** (map "Ustawienia", default off; ranking class column always
-gradient) renders a continuous colour instead of 3 flat ones: B stays flat
+A **gradient toggle** (map "Ustawienia", **default on** since June 2026; the
+ranking's class column and the gmina pages are always gradient) renders a
+continuous colour instead of 3 flat ones: B stays flat
 yellow (muddy middle, §7), A ramps yellow→green and C ramps yellow→red out to the
 **1st / 99th percentile** of the actual score distribution (robust to outliers,
 so one extreme school can't stretch the scale). p1/p99 are computed **client-side**
@@ -543,15 +548,18 @@ Each of the three pages (`index.html`, `ranking.html`, `about.html`) carries in
 its `<head>`: a `meta description`, a `rel=canonical`, the Open Graph tags
 (`og:type/locale/title/description/url/image` + image size and alt) and
 `twitter:card`. `docs/robots.txt` allows everything and names
-`docs/sitemap.xml`, which lists the three canonical addresses.
+`docs/sitemap.xml`, which lists the three main pages, the gmina index and every
+gmina page. The sitemap is written by `scripts/make_gmina_pages.py`, never by
+hand.
 
 Rules that are easy to break:
 
 - **Addresses are absolute and the domain is hard-coded** — canonical, `og:url`,
   `og:image`, the sitemap and `robots.txt` all require it. A domain change means
   editing: the three pages, the two redirect stubs (`help.html`,
-  `methodology.html`), `robots.txt`, `sitemap.xml`, `CNAME`, and the address
-  printed on the card in `scripts/make_og_image.py`.
+  `methodology.html`), `robots.txt`, `CNAME`, the address printed on the card
+  in `scripts/make_og_image.py`, and `SITE_URL` in `scripts/make_gmina_pages.py`
+  (then run that script: it rewrites the gmina pages and `sitemap.xml`).
 - **The canonical of the map is `/`, not `/index.html`.** Query strings
   (`?metric=…`, `?lang=en`) are view state of the same page, so they all
   canonicalise to the bare address. The English version is therefore not a
@@ -563,9 +571,12 @@ Rules that are easy to break:
   roku"), so the yearly refresh does not make them stale.
   `scripts/make_og_image.py` asserts that the export still supports both claims
   and tells you to update the card and the descriptions together when it fails.
-- **A new page needs its own description, canonical and Open Graph block, and a
-  line in `sitemap.xml`.** Redirect stubs stay out of the sitemap and point
-  their canonical at the page they redirect to.
+- **A new page needs its own description, canonical and Open Graph block, and
+  an entry in the sitemap.** The gmina pages get all of it from their generator.
+  A hand-written page must be added to `MAIN_PAGE_URLS` in
+  `scripts/make_gmina_pages.py`, because the sitemap is rewritten from that
+  list. Redirect stubs stay out of the sitemap and point their canonical at the
+  page they redirect to.
 - **`data/` must stay crawlable.** The map and ranking render from the JSON; a
   `Disallow` there would show robots empty pages.
 
@@ -617,12 +628,73 @@ Rules that are easy to break:
   set on 11 Dec 2026: browser, system, country, screen width — the defaults —
   plus **region for Poland**, switched on by putting `PL` on the "collect
   regions" list; **languages and individual page views are off**, as by
-  default), an external address a page loads (today: GitHub Pages hosting,
-  unpkg.com for Leaflet, CARTO tiles, Nominatim on "Szukaj"), or anything the
+  default), an external address a page loads (today: GitHub Pages hosting;
+  unpkg.com for Leaflet and CARTO tiles, on the map and on every gmina page;
+  Nominatim on "Szukaj"), or anything the
   site starts to store in the browser (today: view settings in `localStorage`,
   never sent). None of these servers sets a cookie (checked 5 Dec 2026).
 - **A new page** (e.g. generated gmina pages) needs the `stats.js` tag and a
   canonical to be counted correctly.
+
+### Gmina pages (`docs/gminy/`)
+
+Static pages, one per gmina, **generated** by `scripts/make_gmina_pages.py` from
+`docs/data/schools-base.json` and `schools-mean.json` — never edit them by hand.
+They exist for search: the map and the ranking keep all schools under one
+address, while a parent searches for one town. Run the script after every
+export; it also rewrites `docs/sitemap.xml`. Files are rewritten only when their
+content changes; pages on disk that are no longer generated are reported, not
+deleted.
+
+What a page is:
+
+- **Unit = (powiat, gmina name)** with at least 3 schools: 217 pages plus an
+  index, covering 1,604 of 1,743 schools on the 2021–2026 data. The export has
+  **no gmina type**, so a town and the rural gmina of the same name in one
+  powiat share a page (the page says so). Splitting them needs `typ_gminy` in
+  `schools-base.json`.
+- **Address** `gminy/<slug>.html`; the slug is the gmina name without
+  diacritics. A name used in two powiats gets `-powiat-<powiat>` — decided over
+  *all* units, also those too small for a page, so that addresses stay stable.
+  A city with powiat rights keeps the bare name.
+- **Content**: the gmina's average against the voivodeship; the schools table
+  (multi-year scores, class, voivodeship rank, the app's two reliability
+  warnings); a small map; links; the order of schools year by year. Everything
+  uses the app's opening view (`mean`, `composite_min`), so the numbers match
+  what the visitor then sees on the map and in the ranking.
+- **Polish only, no language switch.** Text and tables work without JavaScript;
+  JavaScript adds the visit counter and the map.
+
+Things that are easy to break:
+
+- **Two display fixes are applied to the data, both logged on every run.** The
+  powiat spelling is unified: the export has `miński` next to `Miński` (3
+  schools) — a source inconsistency that also shows in the ranking and the xlsx,
+  and whose real fix belongs in the notebook. And `Nad` in gmina names is shown
+  as `nad` (`Nowe Miasto nad Pilicą`).
+- **The colour rule exists twice.** Class badges and map markers use the app's
+  gradient (`gradient3Colour`, `textOn`, `scoreExtent` in `docs/app.js`);
+  `gradient_colour`, `text_colour_on` and `score_extent` in the script are a
+  second copy. `check_colour_rule` compares the constants with the JavaScript
+  source and runs reference values produced by the app's own functions; it fails
+  on any difference. After changing the ramp in `app.js`, change the script the
+  same way and refresh `GRADIENT_REFERENCE`. (Checked on 15 Dec 2026: identical
+  colours for all 1,743 schools.)
+- **The small map** (`docs/gmina-map.js`) reads its points from a JSON block in
+  the page, so it fetches nothing but Leaflet and the tiles. The number on a
+  marker is the "Lp." of the table. The wheel and a one-finger swipe scroll the
+  page, not the map. The block ships `hidden` and is revealed by the script, so
+  there is no empty box without JavaScript.
+- **Tiles are defined once**, in `docs/basemap.js`, for the main map and the
+  gmina maps. The Leaflet version is named in `docs/index.html` and in
+  `LEAFLET_URL` in the script — keep them equal.
+- **"Otwórz pełną mapę w tym miejscu"** uses the main map's one-shot `?bounds=`
+  parameter (`MAP_APP_BRIEF.md` §9).
+- **The sitemap is rewritten from scratch on every run.** A hand-written page
+  must be listed in `MAIN_PAGE_URLS` in the script, or it drops out.
+- **The top navigation has four entries** (Mapa, Ranking, Gminy, O serwisie).
+  On phones the bar shows no page title — there is no room for it; on the app
+  pages the `<h1>` stays in the document, moved out of sight.
 
 ## Global coding rules (apply everywhere)
 

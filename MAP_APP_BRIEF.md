@@ -225,16 +225,18 @@ LOO), so the 3 buckets are statistically distinguishable. The earlier 5-class
 scheme (extra ±1.5σ "saturated" cutoffs) was dropped — ±1.5σ was arbitrary and
 left class A empty for median-angielski (centre + 1.5σ > 100).
 
-**Gradient toggle (Ustawienia / Settings, below the legend; default off — the
-ranking class column is always gradient).** A continuous colour instead of 3 flat
+**Gradient toggle (Ustawienia / Settings, below the legend; default on — the
+ranking class column and the gmina pages are always gradient).** A continuous
+colour instead of 3 flat
 ones: **B stays flat yellow** (muddy middle, §7), **A ramps yellow→green** and
 **C ramps yellow→red** out to the **1st / 99th percentile** of the score
 distribution (robust — one outlier can't stretch the scale). `colourFor(score,
 centre, sigma, p1, p99, gradient)` + `gradient3Colour` (app.js) implement it;
 clusters colour by the same function on their mean. p1/p99 are computed
 **client-side** from the 1,720 base scores per (metric, subject) (`scoreExtent`,
-cached) — not exported. State persists like other settings (URL `gradient=1` >
-localStorage > default off). The legend shows the 3 classes labelled A/B/C
+cached) — not exported. State persists like other settings (URL `gradient=0`/`1`
+> localStorage > default on; the URL carries the parameter only when the
+gradient is off). The legend shows the 3 classes labelled A/B/C
 (matching the ranking's "Klasa" column).
 
 The centre differs by metric: for `mean`/`median` it's the voivodeship average
@@ -337,7 +339,9 @@ assuming 0.
 A separate page — **not** a tab inside `index.html`. Reason: it must be
 deep-linkable in its own right (you can share a ranking-page URL with filters
 applied without the map's state mixed in). The two pages share styling and a
-top nav (Mapa / Ranking), and they pass state to each other via URL params and
+top nav (Mapa / Ranking / Gminy / O serwisie; on phones the bar shows no page
+title — four links leave no room for it), and they pass state to each other via
+URL params and
 localStorage (§9).
 
 A sortable, filterable **table** — this is where numeric ranks are allowed (the
@@ -535,7 +539,10 @@ compare-primary-schools-mazowieckie/
 │   ├── index.html              # the map page
 │   ├── ranking.html            # the ranking page
 │   ├── app.js                  # shared code (or split as you like)
+│   ├── basemap.js              # tile address, key and attribution (every map)
 │   ├── style.css               # shared styles
+│   ├── gminy/                  # generated static gmina pages — see CLAUDE.md
+│   ├── gmina-map.js            # the small map on a gmina page
 │   └── data/                   # the notebook writes these directly — do not edit by hand
 │       ├── schools-base.json
 │       ├── schools-mean.json

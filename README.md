@@ -29,6 +29,7 @@ notebooks/   analysis (how_to_measure_school_quality.ipynb)
 scripts/     geocode_schools.py  — geocode school addresses
              validate_export.py  — check the JSON exports against the source xlsx
              make_og_image.py    — draw the link-preview image (docs/og-image.png)
+             make_gmina_pages.py — write the static gmina pages (docs/gminy/) and the sitemap
 data/        input data (OKE xlsx files) + coordinate cache
 output/      xlsx files for analysts
 docs/        the map app (GitHub Pages); docs/data/ holds the JSON the app loads
@@ -111,11 +112,23 @@ After a new year of results is published:
    texts used on the card and in the pages' `meta description` ("ponad 1700
    szkół", "od 2021 roku") — in that case update both.
 
-7. **Preview the map locally** before committing (see below) — the JSON is only
+7. **Regenerate the gmina pages** (one static page per gmina with at least 3
+   schools, plus `docs/sitemap.xml`):
+
+   ```bash
+   uv run python scripts/make_gmina_pages.py
+   ```
+
+   It rewrites only the pages whose content changed and lists pages that exist
+   on disk but are no longer generated (it never deletes them). It stops with an
+   error if its copy of the colour rule no longer matches `docs/app.js`.
+
+8. **Preview the map locally** before committing (see below) — the JSON is only
    as good as it looks on the map.
 
-8. **Commit** the generated files in `docs/data/` and `output/`, plus
-   `data/school_coords.csv` and `docs/og-image.png`.
+9. **Commit** the generated files in `docs/data/` and `output/`, plus
+   `data/school_coords.csv`, `docs/og-image.png`, `docs/gminy/` and
+   `docs/sitemap.xml`.
 
 ## Previewing the map locally
 
@@ -131,6 +144,7 @@ Then open:
 
 - <http://localhost:8765/index.html> — the map
 - <http://localhost:8765/ranking.html> — the ranking table
+- <http://localhost:8765/gminy/> — the index of gmina pages (e.g. <http://localhost:8765/gminy/pruszkow.html>)
 - <http://localhost:8765/about.html> — the "O serwisie" / About page (goal, data, metric definitions, caveats)
 
 `--bind 127.0.0.1` keeps the server on your own machine; without it Python

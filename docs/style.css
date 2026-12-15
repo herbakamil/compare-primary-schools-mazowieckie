@@ -611,20 +611,24 @@ table.ranking-table tr.detail-row > td {
 
 /* Mobile */
 @media (max-width: 700px) {
-  /* Keep the nav links visible. The title is flex:1 but min-width:auto stops
-     a flex item shrinking below its text width, so a long title pushed the nav
-     (now 3 links) off the right edge. min-width:0 + ellipsis lets the title
-     shrink; the nav never shrinks. */
+  /* No title in the top bar on a phone: next to four links it was cut down to
+     a letter or two, and the highlighted link already says which page this is.
+     The <h1> stays in the document for screen readers and search engines (it is
+     only moved out of sight); the links then get the whole width, with the
+     language switch pushed to the right edge. */
   .topnav { gap: 0.5rem; padding: 0.5rem 0.6rem; }
   .topnav h1 {
-    font-size: 0.9rem;
-    min-width: 0;
-    white-space: nowrap;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
     overflow: hidden;
-    text-overflow: ellipsis;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
-  .topnav nav { flex-shrink: 0; }
-  .topnav nav a { padding: 0.35rem 0.5rem; }
+  .topnav nav { flex: 1; min-width: 0; }
+  .topnav nav a { padding: 0.35rem 0.45rem; white-space: nowrap; }
+  .topnav .lang-toggle { margin-left: auto; }
 
   /* Detail panel: stack the numeric tables (each with its caption above) and
      let the wide chart grid scroll horizontally inside the pinned panel. */
@@ -698,4 +702,115 @@ table.ranking-table tr.detail-row > td {
     line-height: 26px;
     padding: 4px 6px 0 0;
   }
+}
+
+/* The narrowest phones (320 px): four links and the language switch fit on one
+   line only with tighter spacing and slightly smaller text. */
+@media (max-width: 350px) {
+  .topnav nav { gap: 0.1rem; }
+  .topnav nav a { padding: 0.35rem 0.25rem; font-size: 0.93em; }
+  .lang-toggle .lang-opt { padding: 0.3rem 0.35rem; }
+}
+
+/* -----------------------------------------------------------------------------
+   Static gmina pages (docs/gminy/*.html, written by scripts/make_gmina_pages.py).
+   Plain HTML without app.js: the top bar carries a link to the site instead of
+   the page's <h1>, which sits in the content. */
+body.page-gmina { display: block; height: auto; }
+.page-gmina .topnav { position: sticky; top: 0; z-index: 10; }
+.topnav .site-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.page-gmina main {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 1.25rem;
+  line-height: 1.5;
+}
+.page-gmina .breadcrumb { margin: 0; font-size: 0.85rem; color: var(--text-muted); }
+.page-gmina h1 { font-size: 1.5rem; line-height: 1.25; margin: 0.3rem 0 0.5rem; }
+.page-gmina h2 {
+  font-size: 1.15rem;
+  margin: 0 0 0.5rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.page-gmina .lead { font-size: 1.05rem; margin: 0 0 1.2rem; }
+.page-gmina section { margin: 1.8rem 0; scroll-margin-top: 3.5rem; }
+.page-gmina p { margin: 0.5rem 0; }
+.page-gmina ul { margin: 0.5rem 0; padding-left: 1.3rem; }
+.page-gmina li { margin: 0.3rem 0; }
+.page-gmina a { color: #2166ac; }
+.page-gmina .note { font-size: 0.85rem; color: var(--text-muted); }
+
+/* Wide tables scroll sideways inside their own box, so the page never does. */
+.page-gmina .table-wrap { overflow-x: auto; }
+.page-gmina table { border-collapse: collapse; font-size: 0.88rem; }
+.page-gmina table.schools-table,
+.page-gmina table.yearly-table { width: 100%; }
+.page-gmina th,
+.page-gmina td {
+  padding: 0.35rem 0.55rem;
+  border-bottom: 1px solid #eee;
+  text-align: left;
+  vertical-align: top;
+}
+.page-gmina thead th { background: var(--bg-nav); vertical-align: bottom; }
+.page-gmina tbody th { font-weight: 600; }
+.page-gmina .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.page-gmina td.class-cell { text-align: center; }
+.page-gmina td.no-data { color: var(--text-muted); }
+.page-gmina .school-details { font-size: 0.85em; color: var(--text-muted); }
+.page-gmina .of-total { font-size: 0.85em; font-weight: 400; color: var(--text-muted); }
+/* The name column keeps a readable width; on a phone the table then scrolls
+   sideways instead of stacking a school name one word per line. */
+.page-gmina table.schools-table td:nth-child(2),
+.page-gmina table.yearly-table td:first-child { min-width: 14rem; }
+
+/* The small map above the schools table (docs/gmina-map.js). Markers carry
+   the school's "Lp."; their colour is set inline, the same as the class badge
+   in the table. */
+.page-gmina .gmina-map {
+  height: 380px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  /* Below the sticky top bar (z-index 10); Leaflet's own layers go up to 1000. */
+  z-index: 0;
+}
+.gmina-marker span {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #222;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Index of gminas: short names, so several columns. */
+.page-gmina ul.gmina-list { columns: 4 11rem; list-style: none; padding-left: 0; }
+.page-gmina ul.gmina-list li { margin: 0.15rem 0; break-inside: avoid; }
+
+@media (max-width: 700px) {
+  /* Same rule as for the <h1> of the app pages: no title in the bar on a phone.
+     Here it is a plain link (the page's <h1> is in the content), so it can go. */
+  .topnav .site-title { display: none; }
+  .page-gmina .gmina-map { height: 360px; }
+  .page-gmina main { padding: 1rem 0.8rem; }
+  .page-gmina h1 { font-size: 1.3rem; }
+  .page-gmina th,
+  .page-gmina td { padding: 0.3rem 0.4rem; }
 }

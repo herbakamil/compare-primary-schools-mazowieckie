@@ -229,19 +229,37 @@ zapytania o konkretne gminy i konkretne szkoły — patrz Faza 4.
 
 ### Faza 4 — treść, którą Google ma co indeksować (największa dźwignia)
 
-Dziś strona nie ma żadnej treści statycznej do dopasowania zapytań. Plan:
+Do 15.12.2026 strona nie miała żadnej treści statycznej do dopasowania zapytań.
+Plan:
 
-- [ ] **strony gminne** (~216 gmin z ≥3 szkołami; tytuł nazwą miejscowości,
+- [x] **strony gminne** (~216 gmin z ≥3 szkołami; tytuł nazwą miejscowości,
       np. „Szkoły podstawowe Pruszków — wyniki egzaminu ósmoklasisty").
       Na stronie: średnia gminy na tle województwa (unikalna treść!), statyczna
       tabela szkół z wynikami, linki do mapy/rankingu przefiltrowanych
       (`?q=Pruszków` już działa), linki do sąsiednich gmin. Generowane
       z istniejącego JSON-a przy eksporcie.
+      Zrobione 15.12.2026: **217 stron i spis według powiatów** pod `/gminy/`
+      (np. `/gminy/pruszkow.html`), obejmują 1604 z 1743 szkół; 84 gminy
+      z 1–2 szkołami strony nie mają. Poza planem doszły: mała mapa szkół
+      gminy z linkiem otwierającym pełną mapę w tym miejscu, kolejność szkół
+      rok po roku oraz pozycja „Gminy" w górnym pasku. Zamiast „sąsiednich
+      gmin" są linki do pozostałych gmin powiatu (danych o sąsiedztwie nie
+      mamy). Strony i `sitemap.xml` (teraz 221 adresów) pisze
+      `scripts/make_gmina_pages.py`, uruchamiany po każdym eksporcie danych.
+      Znane ograniczenia: eksport nie ma typu gminy, więc miasto i gmina
+      wiejska o tej samej nazwie w jednym powiecie są na jednej stronie;
+      3 szkoły mają w danych powiat małą literą (skrypt to ujednolica,
+      poprawka należy do notebooka).
+      Po wypchnięciu: mapa witryny w Search Console powinna pokazać 221
+      adresów (Google sam ją odczyta ponownie; można też zgłosić ją jeszcze
+      raz).
 - [ ] **strony per szkoła** (1743) — długi ogon „SP 114 Warszawa wyniki";
       prawie pusta konkurencja na te frazy. Druga iteracja, po gminnych
       (ta sama maszyneria szablonowa). Bonus: wizyta z Google na stronę
       szkoły to ~10 KB zamiast 1,58 MB.
 - [ ] statyczny indeks wszystkich szkół (ścieżka odkrycia dla robota).
+      Spis gmin już jest (`/gminy/`); indeks szkół ma sens razem ze stronami
+      szkół.
 - [ ] znane ograniczenie: **Warszawa = 377 szkół (22%) bez dzielnicy** w danych
       OKE, więc frazy „szkoły podstawowe mokotów" poza zasięgiem; opcja:
       przypisanie dzielnic point-in-polygon z granic m.st. (mamy współrzędne
