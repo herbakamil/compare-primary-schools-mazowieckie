@@ -74,6 +74,7 @@ file the map needs for its core function. Shape:
       "gmina": "Sokołów Podlaski",
       "powiat": "Sokołowski",
       "typ_gminy": "Gmina wiejska", // gmina type in the school's most recent year; not used by the app
+      "dzielnica": null,           // Warsaw district (from the school's position); null outside Warsaw
       "lat": 52.26853,             // null if not geocoded
       "lon": 22.63428,             // null if not geocoded
       "scores": {

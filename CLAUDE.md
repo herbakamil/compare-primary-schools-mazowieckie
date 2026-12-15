@@ -402,7 +402,7 @@ students the composite value came from).
 
 - **`docs/data/schools-base.json`** (~3.8 MB raw, ~0.4 MB gzipped — GitHub Pages
   serves gzip) — loaded on map open. Per school: metadata (name, address —
-  `miejscowosc`, `ulica_nr`, `gmina`, `powiat`, `typ_gminy` — is_public,
+  `miejscowosc`, `ulica_nr`, `gmina`, `powiat`, `typ_gminy`, `dzielnica` — is_public,
   n_years, lat/lon) plus **base score/rank/pct for ALL four metrics × four
   subjects** under `scores[metric][subject]`. This lets the frontend switch
   metric and filter by value **without** downloading the big per-metric files.
@@ -602,8 +602,9 @@ What this notebook guarantees the frontend can rely on (the export contract):
 
 - `schools-base.json` carries, per school: `rspo`, `name`, `is_public`
   ("Tak"/"Nie"), `n_years`, `miejscowosc`, `ulica_nr`, `gmina`, `powiat`,
-  `typ_gminy` (the gmina type in the school's most recent year), `lat`/`lon`
-  (nullable),
+  `typ_gminy` (the gmina type in the school's most recent year), `dzielnica`
+  (Warsaw district from the school's position; null outside Warsaw and for a
+  Warsaw school without coordinates), `lat`/`lon` (nullable),
   and `scores[metric][subject] = {score, rank, pct}` for all 4 metrics × 4
   subjects. `metadata` carries `sigma[metric][subject]`,
   `sigma_centre[metric][subject]`, and `slider_ranges[metric]`.
