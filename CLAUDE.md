@@ -104,6 +104,28 @@ value; a newer address replaces it only if it is *not* a shortened form of it
 (see "Address selection" under the notebook structure). Declined updates are
 written to `output/rejected_addresses.csv`.
 
+### Administrative names and gmina types also differ between years
+
+- **Spelling.** The 2021 file writes powiats in lower case (`radomski`); later
+  files capitalise them (`Radomski`). The other way round for the preposition
+  in gmina names: `Czerwińsk nad Wisłą` in 2021, `Czerwińsk Nad Wisłą` later. A
+  school's metadata comes from its most recent year, so a school last seen in
+  2021 used to carry a lower-case powiat. The notebook's step "One spelling per
+  powiat and gmina name" (right after the working table is built) gives every
+  name the spelling of the most recent year in which it appears, then restores
+  the official lower-case `nad` in gmina names. It prints how many rows it
+  changed (1,235 powiat rows, all from 2021; 70 gmina rows) and asserts that
+  every name ends up with one spelling.
+- **`typ gminy`** takes five values. `Gmina miejska` and `Gmina wiejska` are
+  whole gminas. Inside an urban-rural gmina OKE gives the *part*: `Miasto` or
+  `Obszar wiejski`. The 2026 file adds `Gmina miejsko - wiejska` (spaces around
+  the hyphen, 3 gminas) for places that gained town rights that year, without
+  the split into parts. The type of a place **changes over time** (78 schools
+  have more than one value across their years, mostly `Gmina wiejska` →
+  `Miasto` / `Obszar wiejski`). The export uses the value from the school's most
+  recent year, so a school that stopped reporting keeps its last known type —
+  within one gmina, old and current labels can sit side by side.
+
 ### Provenance — `data/egzamin-osmoklasisty/SOURCES.csv`
 
 Every source xlsx must be documented in `SOURCES.csv` (columns: `file_name,
@@ -298,7 +320,8 @@ Both stay fully present in the JSON and xlsx exports.
 ## Notebook structure (`how_to_measure_school_quality.ipynb`)
 
 - **0. Setup** — imports, `DATA_DIR`, `OUTPUT_DIR`, helper `render_min_highlighted_table`
-- **1. Load data** — read all xlsx, build flat `df`, drop rows missing core subjects
+- **1. Load data** — read all xlsx, build flat `df`, give every powiat / gmina
+  name one spelling, drop rows missing core subjects
 - **2. Why only 3 subjects** — student-count distributions justify dropping minor languages
 - **3. Choosing the best per-year metric** — the LOO stability analysis:
   - why the median jumps more than the mean (difficulty shifts)
@@ -377,7 +400,7 @@ students the composite value came from).
 
 - **`docs/data/schools-base.json`** (~3.8 MB raw, ~0.4 MB gzipped — GitHub Pages
   serves gzip) — loaded on map open. Per school: metadata (name, address —
-  `miejscowosc`, `ulica_nr`, `gmina`, `powiat` — is_public,
+  `miejscowosc`, `ulica_nr`, `gmina`, `powiat`, `typ_gminy` — is_public,
   n_years, lat/lon) plus **base score/rank/pct for ALL four metrics × four
   subjects** under `scores[metric][subject]`. This lets the frontend switch
   metric and filter by value **without** downloading the big per-metric files.
@@ -519,7 +542,8 @@ What this notebook guarantees the frontend can rely on (the export contract):
 
 - `schools-base.json` carries, per school: `rspo`, `name`, `is_public`
   ("Tak"/"Nie"), `n_years`, `miejscowosc`, `ulica_nr`, `gmina`, `powiat`,
-  `lat`/`lon` (nullable),
+  `typ_gminy` (the gmina type in the school's most recent year), `lat`/`lon`
+  (nullable),
   and `scores[metric][subject] = {score, rank, pct}` for all 4 metrics × 4
   subjects. `metadata` carries `sigma[metric][subject]`,
   `sigma_centre[metric][subject]`, and `slider_ranges[metric]`.
