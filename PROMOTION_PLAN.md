@@ -254,8 +254,8 @@ Plan:
       zawiera typ gminy od 15.12.2026). Tego samego dnia pisownia powiatów
       i gmin została ujednolicona u źródła, w notebooku (plik z 2021 r.
       zapisywał powiaty małą literą).
-      Po wypchnięciu: mapa witryny w Search Console powinna pokazać 221
-      adresów (Google sam ją odczyta ponownie; można też zgłosić ją jeszcze
+      Po wypchnięciu: mapa witryny w Search Console powinna pokazać 239
+      adresów (221 przed dodaniem dzielnic Warszawy) (Google sam ją odczyta ponownie; można też zgłosić ją jeszcze
       raz).
 - [ ] **strony per szkoła** (1743) — długi ogon „SP 114 Warszawa wyniki";
       prawie pusta konkurencja na te frazy. Druga iteracja, po gminnych
@@ -264,10 +264,25 @@ Plan:
 - [ ] statyczny indeks wszystkich szkół (ścieżka odkrycia dla robota).
       Spis gmin już jest (`/gminy/`); indeks szkół ma sens razem ze stronami
       szkół.
-- [ ] znane ograniczenie: **Warszawa = 377 szkół (22%) bez dzielnicy** w danych
+- [x] znane ograniczenie: **Warszawa = 377 szkół (22%) bez dzielnicy** w danych
       OKE, więc frazy „szkoły podstawowe mokotów" poza zasięgiem; opcja:
       przypisanie dzielnic point-in-polygon z granic m.st. (mamy współrzędne
       szkół; granice dzielnic to otwarte dane).
+      Zrobione 15.12.2026, prościej niż w planie: dzielnicę podaje Nominatim
+      dla położenia szkoły, bez plików granic. 375 z 377 warszawskich szkół ma
+      dzielnicę (2 bez ustalonego położenia jej nie mają). Powstało **18 stron
+      dzielnic** (np. `/gminy/warszawa-ursynow.html`) w szablonie stron
+      gminnych, z porównaniem dzielnicy do całej Warszawy; strona Warszawy ma
+      tabelę dzielnic. Ranking wyszukuje po dzielnicy, a mapa i ranking linkują
+      do strony dzielnicy. Razem jest teraz 236 stron pod `/gminy/`, a mapa
+      witryny ma 239 adresów.
+- [x] błędne położenie części szkół (wykryte 15.12.2026 dzięki mapom na
+      stronach gmin): geokoder brał inną wieś o tej samej nazwie. Audyt
+      wszystkich 1731 położeń znalazł 63 szkoły poza własną gminą lub powiatem
+      (mediana 69 km od właściwego miejsca). 60 ma nowe, zweryfikowane
+      położenie, 1 zachowała dotychczasowe, 2 zniknęły z mapy (zostają
+      w rankingu). Geokoder podaje teraz powiat w zapytaniu i przyjmuje tylko
+      wynik leżący we właściwej gminie i powiecie.
 - [ ] ryzyko do pilnowania: setki generowanych stron = wzorzec „doorway pages";
       obrona: każda strona niesie realne, unikalne dane (6 lat × 3 przedmioty
       × wynik/miejsce/percentyl), nie zajawkę.
