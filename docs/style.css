@@ -804,6 +804,21 @@ body.page-gmina { display: block; height: auto; }
   font-variant-numeric: tabular-nums;
 }
 
+/* On a school page the school's own marker: larger, with a heavier outline. */
+.gmina-marker-main span { border-width: 2px; font-size: 0.95rem; }
+
+/* School pages (docs/szkoly/*.html) reuse the page-gmina layout. The notice
+   holds the reliability warnings, above the results. */
+.page-gmina h3 { font-size: 1rem; margin: 1rem 0 0.3rem; }
+.page-gmina .notice {
+  margin: 0 0 1.2rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid #e0c060;
+  border-radius: 4px;
+  background: #fff8e1;
+}
+.page-gmina .notice p { margin: 0.2rem 0; }
+
 /* Index of gminas: short names, so several columns. */
 .page-gmina ul.gmina-list { columns: 4 11rem; list-style: none; padding-left: 0; }
 .page-gmina ul.gmina-list li { margin: 0.15rem 0; break-inside: avoid; }

@@ -29,7 +29,9 @@ notebooks/   analysis (how_to_measure_school_quality.ipynb)
 scripts/     geocode_schools.py  — geocode school addresses
              validate_export.py  — check the JSON exports against the source xlsx
              make_og_image.py    — draw the link-preview image (docs/og-image.png)
-             make_gmina_pages.py — write the static gmina pages (docs/gminy/) and the sitemap
+             make_static_pages.py — write every static page (docs/gminy/, docs/szkoly/)
+                                    and the sitemap; make_gmina_pages.py and
+                                    make_school_pages.py are its two modules
 data/        input data (OKE xlsx files) + coordinate cache
 output/      xlsx files for analysts
 docs/        the map app (GitHub Pages); docs/data/ holds the JSON the app loads
@@ -118,11 +120,12 @@ After a new year of results is published:
    texts used on the card and in the pages' `meta description` ("ponad 1700
    szkół", "od 2021 roku") — in that case update both.
 
-7. **Regenerate the gmina pages** (one static page per gmina with at least 3
-   schools, plus `docs/sitemap.xml`):
+7. **Regenerate the static pages** — one page per gmina with at least 3
+   schools and per Warsaw district (`docs/gminy/`), one page per school
+   (`docs/szkoly/`), and `docs/sitemap.xml`:
 
    ```bash
-   uv run python scripts/make_gmina_pages.py
+   uv run python scripts/make_static_pages.py
    ```
 
    It rewrites only the pages whose content changed and lists pages that exist
@@ -133,8 +136,8 @@ After a new year of results is published:
    as good as it looks on the map.
 
 9. **Commit** the generated files in `docs/data/` and `output/`, plus
-   `data/school_coords.csv`, `docs/og-image.png`, `docs/gminy/` and
-   `docs/sitemap.xml`.
+   `data/school_coords.csv`, `docs/og-image.png`, `docs/gminy/`,
+   `docs/szkoly/` and `docs/sitemap.xml`.
 
 ## Previewing the map locally
 
@@ -151,6 +154,7 @@ Then open:
 - <http://localhost:8765/index.html> — the map
 - <http://localhost:8765/ranking.html> — the ranking table
 - <http://localhost:8765/gminy/> — the index of gmina pages (e.g. <http://localhost:8765/gminy/pruszkow.html>)
+- <http://localhost:8765/szkoly/48848.html> — a school page (the number is the school's RSPO)
 - <http://localhost:8765/about.html> — the "O serwisie" / About page (goal, data, metric definitions, caveats)
 
 `--bind 127.0.0.1` keeps the server on your own machine; without it Python

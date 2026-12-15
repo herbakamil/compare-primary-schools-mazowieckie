@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Generate the static gmina pages (docs/gminy/*.html) from the JSON exports.
 
 Why these pages exist: the map and the ranking are drawn by JavaScript, and all
@@ -34,31 +33,28 @@ continuous colour as the map and the ranking (stronger the further a school is
 from the average). That rule lives in docs/app.js; `gradient_colour` below is a
 second copy of it, and `check_colour_rule` fails loudly when the two disagree.
 
-Outputs
+Outputs (written by `write_gmina_pages`)
   docs/gminy/<slug>.html   one page per gmina, and one per Warsaw district
                            (warszawa-<district>.html)
-  docs/gminy/index.html    the list of all pages, grouped by powiat
+  docs/gminy/index.html    the list of all pages, grouped by powiat, and the
+                           schools of the gminas too small for a page
   docs/gminy/pages.json    which gmina has which page — read by the map and the
                            ranking to link a school to its gmina page
-  docs/sitemap.xml         rewritten to list the three main pages + all of the above
 
-Files are rewritten only when their content changes, so a no-op run leaves git
-clean. Pages that exist on disk but are no longer generated are reported, never
-deleted.
-
-Usage
-  uv run python scripts/make_gmina_pages.py
-  uv run python scripts/make_gmina_pages.py --no-sitemap   # leave sitemap.xml alone
+This module is not run on its own. scripts/make_static_pages.py prepares the
+data once and calls it together with scripts/make_school_pages.py, then writes
+the sitemap. The data preparation, the colour rule, the readable school names
+and the page furniture defined here are shared with the school pages.
 """
 
 from __future__ import annotations
 
-import argparse
 import html
 import json
 import math
 import re
 import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
@@ -69,11 +65,11 @@ REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 DOCS_DIRECTORY = REPOSITORY_ROOT / 'docs'
 BASE_JSON_PATH = DOCS_DIRECTORY / 'data' / 'schools-base.json'
 PAGES_DIRECTORY = DOCS_DIRECTORY / 'gminy'
-SITEMAP_PATH = DOCS_DIRECTORY / 'sitemap.xml'
+# Where a gmina page finds the school pages (docs/szkoly, written by make_school_pages.py).
+SCHOOL_PAGES_HREF = '../szkoly'
 
 SITE_URL = 'https://szkolypodstawowemazowieckie.pl'
 PAGES_URL = f'{SITE_URL}/gminy'
-MAIN_PAGE_URLS = [f'{SITE_URL}/', f'{SITE_URL}/ranking.html', f'{SITE_URL}/about.html']
 
 # The view the app opens on (DEFAULTS in docs/app.js) and the map's class rule
 # (CLASS_BOUND in docs/app.js). Kept in step by hand: both are one-line constants.
@@ -579,37 +575,49 @@ def check_colour_rule(app_js_path: Path) -> None:
 def add_page_columns(
     schools: pd.DataFrame, leave_one_out_range: pd.Series, metadata: dict
 ) -> pd.DataFrame:
-    """Add what the tables show beyond the raw scores: class, colour, warnings."""
-    centre = metadata['sigma_centre'][PAGE_METRIC][COMPOSITE_SUBJECT]
-    sigma = metadata['sigma'][PAGE_METRIC][COMPOSITE_SUBJECT]
-    composite = schools[f'score_{COMPOSITE_SUBJECT}']
+    """Add what the tables show beyond the raw scores: class and colour per subject, warnings.
 
-    class_letter = pd.Series('B', index=schools.index)
-    class_letter[composite > centre + CLASS_BOUNDARY_SIGMAS * sigma] = 'A'
-    class_letter[composite < centre - CLASS_BOUNDARY_SIGMAS * sigma] = 'C'
+    Every subject gets its own class, as in the app: the centre, sigma and colour
+    anchors are those of that subject. The columns without a subject in their
+    name (`class_letter`, `class_colour`, `class_text_colour`) are the
+    composite's — the class a gmina page shows.
+    """
+    class_columns = {}
+    for subject in ALL_SUBJECTS:
+        centre = metadata['sigma_centre'][PAGE_METRIC][subject]
+        sigma = metadata['sigma'][PAGE_METRIC][subject]
+        scores = schools[f'score_{subject}']
 
-    # The colour anchors come from all schools of the voivodeship, as in the app.
-    percentile_1, percentile_99 = score_extent(composite)
-    class_colour = pd.Series(
-        [
-            gradient_colour(score, centre, sigma, percentile_1, percentile_99)
-            for score in composite
-        ],
-        index=schools.index,
-    )
-    class_text_colour = class_colour.map(text_colour_on)
-    assert class_colour.str.fullmatch(r'#[0-9a-f]{6}').all(), 'a colour is not #rrggbb'
+        letters = pd.Series('B', index=schools.index)
+        letters[scores > centre + CLASS_BOUNDARY_SIGMAS * sigma] = 'A'
+        letters[scores < centre - CLASS_BOUNDARY_SIGMAS * sigma] = 'C'
+
+        # The colour anchors come from all schools of the voivodeship, as in the app.
+        percentile_1, percentile_99 = score_extent(scores)
+        colours = pd.Series(
+            [
+                gradient_colour(score, centre, sigma, percentile_1, percentile_99)
+                for score in scores
+            ],
+            index=schools.index,
+        )
+        assert colours.str.fullmatch(r'#[0-9a-f]{6}').all(), 'a colour is not #rrggbb'
+        class_columns[f'class_letter_{subject}'] = letters
+        class_columns[f'class_colour_{subject}'] = colours
+        class_columns[f'class_text_colour_{subject}'] = colours.map(text_colour_on)
 
     # Same two rules as the app: fewer than 3 years, or (with 3+ years) a
-    # leave-one-out range wider than one sigma.
+    # leave-one-out range of the composite wider than one sigma.
+    composite_sigma = metadata['sigma'][PAGE_METRIC][COMPOSITE_SUBJECT]
     has_short_history = schools['n_years'] < SHORT_HISTORY_YEARS
     score_range = schools['rspo'].map(leave_one_out_range)
-    is_volatile = ~has_short_history & (score_range > sigma)
+    is_volatile = ~has_short_history & (score_range > composite_sigma)
 
     return schools.assign(
-        class_letter=class_letter,
-        class_colour=class_colour,
-        class_text_colour=class_text_colour,
+        **class_columns,
+        class_letter=class_columns[f'class_letter_{COMPOSITE_SUBJECT}'],
+        class_colour=class_columns[f'class_colour_{COMPOSITE_SUBJECT}'],
+        class_text_colour=class_columns[f'class_text_colour_{COMPOSITE_SUBJECT}'],
         has_short_history=has_short_history,
         is_volatile=is_volatile,
     )
@@ -642,6 +650,81 @@ def check_voivodeship_reference(schools: pd.DataFrame, metadata: dict) -> pd.Ser
 
 
 # ----------------------------------------------------------------------------
+# School names
+
+# OKE writes every school name in capitals. `readable_name` turns it into
+# ordinary Polish capitalisation for the static pages; the official form stays
+# in the exports, the map and the ranking.
+# Words written in lower case inside a school's name (the first word of the name
+# is capitalised regardless).
+LOWERCASE_WORDS = {
+    'w', 'we', 'z', 'ze', 'i', 'a', 'o', 'na', 'nad', 'pod', 'od', 'bez', 'przy', 'dla', 'do',
+    'oraz', 'spod', 'im', 'im.', 'nr', 'ul.', 'al.', 'ps.', 'św', 'św.', 'ks', 'ks.', 'gen',
+    'gen.', 'bł.', 'prof.', 'por.', 'ppor.', 'bryg.', 'mjr', 'mjr.', 'płk', 'płk.', 'plk',
+    'ppłk', 'ppłk.', 'pil.', 'dr', 'dr.', 'kard.', 'kan', 'kan.', 'rtm.', 'dypl.', 'bp.',
+    'bpa', 'kpt.', 'wł.', 'roku', 'r.', 'da', 'de', 'of', 'the', 'stopnia', 'sp.',
+}  # fmt: skip
+# Abbreviations that stay in capitals (found in the 2021–2026 names).
+ACRONYMS = {'AK', 'STO', 'RP', 'UNICEF', 'TWP', 'POW', 'ZS', 'ICO'}
+ROMAN_NUMERAL = re.compile(r'^(?=[IVXL])(X[CL]|L?X{0,3})(I[XV]|V?I{0,3})$')
+# A lone "I" is the numeral only in these positions; otherwise it is the word "i".
+WORDS_AFTER_NUMERAL_ONE = {
+    'STOPNIA', 'ST.', 'BATALIONU', 'DYWIZJI', 'PUŁKU', 'ARMII', 'BRYGADY', 'KORPUSU',
+    'MARSZAŁKA',
+}  # fmt: skip
+POLISH_UPPER = 'A-ZĄĆĘŁŃÓŚŹŻ'
+EDGE_PUNCTUATION = '"„”“‘’«»\'(),;:'
+
+
+def readable_word(word: str) -> str:
+    """One word in ordinary capitalisation; a hyphenated word part by part."""
+    if '-' in word and word != '-':
+        return '-'.join(readable_word(part) if part else part for part in word.split('-'))
+    if word in ACRONYMS or ROMAN_NUMERAL.match(word) or re.fullmatch(rf'[{POLISH_UPPER}]\.', word):
+        return word
+    if re.fullmatch(rf'(?=.*\d)(?=.*[{POLISH_UPPER}])[{POLISH_UPPER}\d]{{2,4}}', word):
+        return word  # a short code mixing letters and digits, e.g. 'JP2'
+    if word.lower() in LOWERCASE_WORDS:
+        return word.lower()
+    return word.capitalize()
+
+
+def readable_name(official_name: str) -> str:
+    """'SZKOŁA PODSTAWOWA NR 2 IM.K. MAKUSZYŃSKIEGO' → 'Szkoła Podstawowa nr 2 im. K. Makuszyńskiego'."""
+    # Abbreviations glued to the next word: 'IM.KS.JANA' → 'IM. KS. JANA', 'NR1' → 'NR 1'.
+    spaced = re.sub(rf'\.(?=[{POLISH_UPPER}])', '. ', official_name)
+    spaced = re.sub(r'\bNR(?=\d)', 'NR ', spaced)
+    tokens = spaced.split()
+
+    readable_tokens = []
+    for index, token in enumerate(tokens):
+        core = token.strip(EDGE_PUNCTUATION)
+        if not core:
+            readable_tokens.append(token)
+            continue
+        previous_core = tokens[index - 1].strip(EDGE_PUNCTUATION) if index else ''
+        next_core = tokens[index + 1].strip(EDGE_PUNCTUATION) if index + 1 < len(tokens) else ''
+        if core == 'I':
+            is_numeral = (
+                index == 0
+                or index == len(tokens) - 1
+                or previous_core == 'IM.'
+                or next_core in WORDS_AFTER_NUMERAL_ONE
+            )
+            readable_core = 'I' if is_numeral else 'i'
+        elif core == 'ST.' and ROMAN_NUMERAL.match(previous_core):
+            readable_core = 'st.'  # 'I st.' = pierwszego stopnia; elsewhere 'St.' is a first name
+        else:
+            readable_core = readable_word(core)
+        readable_tokens.append(token.replace(core, readable_core, 1))
+
+    readable = ' '.join(readable_tokens)
+    # The one company form in the names: 'SP. Z O.O.' was split into 'O. O.' above.
+    readable = readable.replace('sp. z O. O.', 'sp. z o.o.')
+    return readable[0].upper() + readable[1:]
+
+
+# ----------------------------------------------------------------------------
 # HTML
 
 
@@ -670,7 +753,14 @@ def format_difference(value: float) -> str:
     return sign + f'{abs(rounded):.1f}'.replace('.', ',')
 
 
-def render_head(title: str, description: str, canonical_url: str, with_map: bool) -> str:
+def render_head(
+    title: str,
+    description: str,
+    canonical_url: str,
+    with_map: bool,
+    gmina_index_href: str = './',
+) -> str:
+    """Document head and top bar. `gmina_index_href` is where "Gminy" leads from this page."""
     leaflet_stylesheet = (
         f'  <link rel="stylesheet" href="{LEAFLET_URL}/leaflet.css">\n' if with_map else ''
     )
@@ -680,7 +770,7 @@ def render_head(title: str, description: str, canonical_url: str, with_map: bool
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{escape(title)}</title>
-  <!-- Generated by scripts/make_gmina_pages.py — do not edit by hand. -->
+  <!-- Generated by scripts/make_static_pages.py — do not edit by hand. -->
   <meta name="description" content="{escape(description)}">
   <link rel="canonical" href="{escape(canonical_url)}">
   <meta property="og:type" content="website">
@@ -701,7 +791,7 @@ def render_head(title: str, description: str, canonical_url: str, with_map: bool
     <nav>
       <a href="../">Mapa</a>
       <a href="../ranking.html">Ranking</a>
-      <a href="./" class="active">Gminy</a>
+      <a href="{gmina_index_href}" class="active">Gminy</a>
       <a href="../about.html">O serwisie</a>
     </nav>
   </header>
@@ -765,14 +855,15 @@ def render_map_block(unit, unit_schools: pd.DataFrame, bounds: list[list[float]]
         'schools': [
             {
                 'place': int(school.place_in_unit),
-                'name': school.name,
+                'name': school.readable_name,
                 'lat': school.lat,
                 'lon': school.lon,
                 'class_letter': school.class_letter,
                 'colour': school.class_colour,
                 'text_colour': school.class_text_colour,
                 'score': format_score(school.score_composite_min),
-                'rspo': int(school.rspo),
+                'href': f'{SCHOOL_PAGES_HREF}/{int(school.rspo)}.html',
+                'link_text': 'Strona szkoły',
             }
             for school in located.itertuples()
         ],
@@ -898,14 +989,14 @@ def render_comparison_table(unit_schools: pd.DataFrame, voivodeship_means: pd.Se
 
 
 def render_school_cell(school) -> str:
-    """Name (linked to the school's row in the ranking) with the address underneath."""
+    """Name (linked to the school's own page) with the address underneath."""
     address = escape(f'{school.miejscowosc}, {school.ulica_nr}')
     ownership = 'publiczna' if school.is_public == 'Tak' else 'niepubliczna'
     map_link = f' · <a href="../?school={school.rspo}">mapa</a>' if school.has_coordinates else ''
     # On a page holding a town and the rural gmina of the same name: which one.
     part = f' · {school.part_label}' if school.part_label else ''
     return (
-        f'<a href="../ranking.html?school={school.rspo}">{escape(school.name)}</a>'
+        f'<a href="{SCHOOL_PAGES_HREF}/{school.rspo}.html">{escape(school.readable_name)}</a>'
         f'<br><span class="school-details">{address}{part} · {ownership}{map_link}</span>'
     )
 
@@ -986,7 +1077,7 @@ def render_yearly_table(
             else:
                 year_cells.append('<td class="num no-data">–</td>')
         rows.append(
-            f'          <tr><td>{escape(school.name)}</td>'
+            f'          <tr><td>{escape(school.readable_name)}</td>'
             f'<td class="num"><strong>{school.place_in_unit}</strong></td>'
             f'{"".join(year_cells)}</tr>'
         )
@@ -1166,8 +1257,8 @@ def render_gmina_page(
     <section id="szkoly">
       <h2>Szkoły — średnia z lat {year_span}</h2>
 {render_map_block(unit, unit_schools, bounds)}      <p>Kolejność według najsłabszego przedmiotu, tak jak w domyślnym widoku mapy
-        i rankingu. Nazwa szkoły prowadzi do jej wiersza w rankingu, gdzie są szczegóły
-        i wykresy rok po roku.</p>
+        i rankingu. Nazwa szkoły prowadzi do jej strony — z wynikami rok po roku
+        i najbliższymi szkołami.</p>
 {render_schools_table(unit_schools, total_schools)}
       <p class="note">Klasa: <strong>A</strong> — powyżej średniej województwa,
         <strong>B</strong> — w okolicy średniej, <strong>C</strong> — poniżej średniej.
@@ -1199,7 +1290,8 @@ def render_gmina_page(
 
     <section id="o-danych">
       <h2>Skąd te liczby</h2>
-      <p>Wyniki pochodzą z arkuszy publikowanych przez OKE Warszawa. {coverage}</p>
+      <p>Wyniki pochodzą z <a href="../about.html#data-files">arkuszy publikowanych przez
+        OKE Warszawa</a>. {coverage}</p>
       <p>Wyniki egzaminu opisują osiągnięcia uczniów; nie mówią, dlaczego szkoły się różnią.
         Więcej: <a href="../about.html#caveat">Czego dane nie mówią</a> i
         <a href="../about.html#metrics">jak liczone są wyniki</a>.</p>
@@ -1210,7 +1302,42 @@ def render_gmina_page(
     )
 
 
-def render_index_page(units_with_pages: pd.DataFrame, years: list[int]) -> str:
+def render_small_gminas_section(units: pd.DataFrame, page_schools: pd.DataFrame) -> str:
+    """Schools of the gminas too small for a page, each linked to its own page.
+
+    The gmina and district pages link to every school on them; this list does the
+    same for the remaining schools, so that every school page can be reached
+    through plain links.
+    """
+    small_units = units[(units['kind'] == 'gmina') & ~units['has_page']]
+    if small_units.empty:
+        return ''
+    ordered_units = sorted(
+        small_units.itertuples(),
+        key=lambda unit: (polish_sort_key(unit.label), polish_sort_key(unit.powiat)),
+    )
+    items = []
+    for unit in ordered_units:
+        unit_schools = page_schools[page_schools['slug'] == unit.slug].sort_values('readable_name')
+        links = ', '.join(
+            f'<a href="{SCHOOL_PAGES_HREF}/{school.rspo}.html">{escape(school.readable_name)}</a>'
+            for school in unit_schools.itertuples()
+        )
+        items.append(
+            f'          <li>{escape(unit.label)} <span class="of-total">'
+            f'({escape(unit.powiat_phrase)})</span>: {links}</li>'
+        )
+    return f"""      <section>
+        <h2>Gminy z jedną lub dwiema szkołami</h2>
+        <p class="note">Za mało szkół na osobną stronę gminy — każda szkoła ma własną stronę.</p>
+        <ul>
+{chr(10).join(items)}
+        </ul>
+      </section>"""
+
+
+def render_index_page(units: pd.DataFrame, page_schools: pd.DataFrame, years: list[int]) -> str:
+    units_with_pages = units[units['has_page']]
     year_span = f'{years[0]}–{years[-1]}'
     title = 'Szkoły podstawowe według gmin — województwo mazowieckie'
     gmina_units = units_with_pages[units_with_pages['kind'] == 'gmina']
@@ -1268,9 +1395,10 @@ def render_index_page(units_with_pages: pd.DataFrame, years: list[int]) -> str:
     <p class="lead">Wyniki egzaminu ósmoklasisty z lat {year_span}, osobna strona dla każdej
       gminy województwa mazowieckiego, w której są co najmniej {MINIMUM_SCHOOLS_PER_PAGE} szkoły
       z wynikami, i dla każdej dzielnicy Warszawy. W nawiasie liczba szkół.</p>
-    <p class="note">Szkoły z pozostałych gmin są na <a href="../">mapie</a>
-      i w <a href="../ranking.html">rankingu</a>.</p>
+    <p class="note">Każda szkoła ma też własną stronę — prowadzi do niej nazwa szkoły
+      na stronie gminy.</p>
 {chr(10).join(sections)}
+{render_small_gminas_section(units, page_schools)}
   </main>
 """
         + render_foot(with_map=False)
@@ -1291,20 +1419,6 @@ def render_pages_list(units_with_pages: pd.DataFrame) -> str:
             key += f'|{unit.label}'
         slug_by_place[key] = unit.slug
     return json.dumps(dict(sorted(slug_by_place.items())), ensure_ascii=False, indent=0) + '\n'
-
-
-def render_sitemap(page_slugs: list[str]) -> str:
-    urls = [*MAIN_PAGE_URLS, f'{PAGES_URL}/', *(f'{PAGES_URL}/{slug}.html' for slug in page_slugs)]
-    lines = '\n'.join(f'  <url><loc>{url}</loc></url>' for url in urls)
-    return f"""<?xml version="1.0" encoding="UTF-8"?>
-<!-- Written by scripts/make_gmina_pages.py: the three main pages, the gmina
-     index and every gmina page, at their canonical addresses. help.html and
-     methodology.html are redirect stubs and are left out on purpose.
-     No <lastmod>: Google trusts it only when it is kept accurate. -->
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-{lines}
-</urlset>
-"""
 
 
 # ----------------------------------------------------------------------------
@@ -1329,14 +1443,21 @@ def report_stale_pages(pages_directory: Path, expected_names: set[str]) -> None:
         )
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('--output-dir', type=Path, default=PAGES_DIRECTORY)
-    parser.add_argument(
-        '--no-sitemap', action='store_true', help='do not rewrite docs/sitemap.xml'
-    )
-    arguments = parser.parse_args()
+@dataclass
+class PageData:
+    """Everything the page templates draw on, prepared once from the two exports."""
 
+    schools: pd.DataFrame  # one row per school: scores, class, colour, warnings
+    metadata: dict  # metadata of schools-base.json
+    years: list[int]
+    voivodeship_means: pd.Series  # plain mean over schools, per subject
+    units: pd.DataFrame  # gmina units and Warsaw district units
+    page_schools: pd.DataFrame  # one row per (page, school), with the place on that page
+    yearly: pd.DataFrame  # one row per (page, school, year), with the place in that year
+
+
+def prepare_page_data() -> PageData:
+    """Load the exports and derive what the gmina, district and school pages share."""
     check_colour_rule(APP_JS_PATH)
     schools, metadata = load_schools(BASE_JSON_PATH)
     check_administrative_spelling(schools)
@@ -1348,6 +1469,7 @@ def main() -> None:
 
     voivodeship_means = check_voivodeship_reference(schools, metadata)
     schools = add_page_columns(schools, leave_one_out_range, metadata)
+    schools = schools.assign(readable_name=schools['name'].map(readable_name))
     gmina_units = build_units(schools)
     units = pd.concat([gmina_units, build_district_units(schools, gmina_units)], ignore_index=True)
     assert units['slug'].is_unique, units.loc[
@@ -1355,14 +1477,28 @@ def main() -> None:
     ].tolist()
     page_schools = build_page_schools(schools, units)
     yearly = rank_within_page_per_year(single_year, page_schools)
+    return PageData(
+        schools=schools,
+        metadata=metadata,
+        years=years,
+        voivodeship_means=voivodeship_means,
+        units=units,
+        page_schools=page_schools,
+        yearly=yearly,
+    )
+
+
+def write_gmina_pages(data: PageData, output_directory: Path) -> list[str]:
+    """Write the gmina and district pages, their index and pages.json; return the page slugs."""
+    units, page_schools = data.units, data.page_schools
     units_with_pages = units[units['has_page']]
 
-    arguments.output_dir.mkdir(parents=True, exist_ok=True)
+    output_directory.mkdir(parents=True, exist_ok=True)
     written = 0
     schools_by_page = page_schools.sort_values(
         ['place_in_unit', 'voivodeship_rank', 'name']
     ).groupby('slug')
-    yearly_by_page = yearly.groupby('slug')
+    yearly_by_page = data.yearly.groupby('slug')
     for unit in units_with_pages.itertuples():
         page = render_gmina_page(
             unit,
@@ -1370,38 +1506,25 @@ def main() -> None:
             yearly_by_page.get_group(unit.slug),
             units_with_pages,
             page_schools,
-            voivodeship_means,
-            years,
-            total_schools=len(schools),
+            data.voivodeship_means,
+            data.years,
+            total_schools=len(data.schools),
         )
-        written += write_if_changed(arguments.output_dir / f'{unit.slug}.html', page)
+        written += write_if_changed(output_directory / f'{unit.slug}.html', page)
 
     written += write_if_changed(
-        arguments.output_dir / 'index.html', render_index_page(units_with_pages, years)
+        output_directory / 'index.html', render_index_page(units, page_schools, data.years)
     )
     pages_list_changed = write_if_changed(
-        arguments.output_dir / 'pages.json', render_pages_list(units_with_pages)
+        output_directory / 'pages.json', render_pages_list(units_with_pages)
     )
     print(
         f'pages.json: {len(units_with_pages)} pages ({"rewritten" if pages_list_changed else "unchanged"})'
     )
     expected_names = {f'{slug}.html' for slug in units_with_pages['slug']} | {'index.html'}
-    report_stale_pages(arguments.output_dir, expected_names)
+    report_stale_pages(output_directory, expected_names)
     print(
-        f'{len(expected_names)} pages in {arguments.output_dir} '
+        f'{len(expected_names)} gmina pages in {output_directory} '
         f'({written} written, {len(expected_names) - written} unchanged)'
     )
-
-    if arguments.no_sitemap:
-        print('sitemap.xml left alone (--no-sitemap)')
-    else:
-        page_slugs = sorted(units_with_pages['slug'])
-        changed = write_if_changed(SITEMAP_PATH, render_sitemap(page_slugs))
-        print(
-            f'sitemap.xml: {len(page_slugs) + len(MAIN_PAGE_URLS) + 1} addresses '
-            f'({"rewritten" if changed else "unchanged"})'
-        )
-
-
-if __name__ == '__main__':
-    main()
+    return sorted(units_with_pages['slug'])

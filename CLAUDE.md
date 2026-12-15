@@ -32,7 +32,9 @@ compare-primary-schools-mazowieckie/
 ├── scripts/
 │   ├── geocode_schools.py                      # geocode addresses → data/school_coords.csv
 │   ├── make_og_image.py                        # draw the link-preview card → docs/og-image.png
-│   └── make_gmina_pages.py                     # write docs/gminy/*.html and docs/sitemap.xml
+│   ├── make_static_pages.py                    # RUN THIS ONE: writes docs/gminy/, docs/szkoly/, docs/sitemap.xml
+│   ├── make_gmina_pages.py                     # module: gmina and district pages + code shared by all static pages
+│   └── make_school_pages.py                    # module: one page per school
 ├── data/                                       # INPUT (read-only source data)
 │   ├── egzamin-osmoklasisty/                   # OKE xlsx files, one per year
 │   │   ├── 2021_-_*.xlsx
@@ -49,8 +51,9 @@ compare-primary-schools-mazowieckie/
 │   ├── robots.txt, sitemap.xml, og-image.png   # search / link-preview files (see below)
 │   ├── stats.js                                # visit statistics (GoatCounter; see below)
 │   ├── basemap.js                              # tile address + key, shared by every map
-│   ├── gmina-map.js                            # the small map on a gmina page
+│   ├── gmina-map.js                            # the small map on a gmina or school page
 │   ├── gminy/                                  # GENERATED gmina pages + index (see below)
+│   ├── szkoly/                                 # GENERATED school pages, one per school (see below)
 │   └── data/                                   # JSON consumed by the app (notebook writes here)
 │       ├── schools-base.json
 │       └── schools-{metric}.json   × 4
@@ -633,9 +636,9 @@ Each of the three pages (`index.html`, `ranking.html`, `about.html`) carries in
 its `<head>`: a `meta description`, a `rel=canonical`, the Open Graph tags
 (`og:type/locale/title/description/url/image` + image size and alt) and
 `twitter:card`. `docs/robots.txt` allows everything and names
-`docs/sitemap.xml`, which lists the three main pages, the gmina index and every
-gmina page. The sitemap is written by `scripts/make_gmina_pages.py`, never by
-hand.
+`docs/sitemap.xml`, which lists the three main pages, the gmina index, every
+gmina page and every school page. The sitemap is written by
+`scripts/make_static_pages.py`, never by hand.
 
 Rules that are easy to break:
 
@@ -644,7 +647,8 @@ Rules that are easy to break:
   editing: the three pages, the two redirect stubs (`help.html`,
   `methodology.html`), `robots.txt`, `CNAME`, the address printed on the card
   in `scripts/make_og_image.py`, and `SITE_URL` in `scripts/make_gmina_pages.py`
-  (then run that script: it rewrites the gmina pages and `sitemap.xml`).
+  (then run `scripts/make_static_pages.py`: it rewrites the gmina pages, the
+  school pages and `sitemap.xml`).
 - **The canonical of the map is `/`, not `/index.html`.** Query strings
   (`?metric=…`, `?lang=en`) are view state of the same page, so they all
   canonicalise to the bare address. The English version is therefore not a
@@ -657,9 +661,9 @@ Rules that are easy to break:
   `scripts/make_og_image.py` asserts that the export still supports both claims
   and tells you to update the card and the descriptions together when it fails.
 - **A new page needs its own description, canonical and Open Graph block, and
-  an entry in the sitemap.** The gmina pages get all of it from their generator.
-  A hand-written page must be added to `MAIN_PAGE_URLS` in
-  `scripts/make_gmina_pages.py`, because the sitemap is rewritten from that
+  an entry in the sitemap.** The gmina and school pages get all of it from
+  their generator. A hand-written page must be added to `MAIN_PAGE_URLS` in
+  `scripts/make_static_pages.py`, because the sitemap is rewritten from that
   list. Redirect stubs stay out of the sitemap and point their canonical at the
   page they redirect to.
 - **`data/` must stay crawlable.** The map and ranking render from the JSON; a
@@ -714,22 +718,44 @@ Rules that are easy to break:
   plus **region for Poland**, switched on by putting `PL` on the "collect
   regions" list; **languages and individual page views are off**, as by
   default), an external address a page loads (today: GitHub Pages hosting;
-  unpkg.com for Leaflet and CARTO tiles, on the map and on every gmina page;
+  unpkg.com for Leaflet and CARTO tiles, on the map and on every gmina and
+  school page;
   Nominatim on "Szukaj"), or anything the
   site starts to store in the browser (today: view settings in `localStorage`,
   never sent). None of these servers sets a cookie (checked 5 Dec 2026).
-- **A new page** (e.g. generated gmina pages) needs the `stats.js` tag and a
-  canonical to be counted correctly.
+- **A new page** (e.g. the generated gmina and school pages) needs the
+  `stats.js` tag and a canonical to be counted correctly.
+
+### Static pages — one command
+
+The map and the ranking keep all schools under one address, while a parent
+searches for one town or one school. So the site also has plain HTML pages: one
+per gmina and Warsaw district (`docs/gminy/`) and one per school
+(`docs/szkoly/`). They are **generated — never edit them by hand**:
+
+```bash
+uv run python scripts/make_static_pages.py
+```
+
+Run it after every export and after any change to the page templates. It
+prepares the data once (`prepare_page_data` in `scripts/make_gmina_pages.py`,
+from `docs/data/schools-base.json` and `schools-mean.json`), then writes the
+gmina pages (`write_gmina_pages`), the school pages (`write_school_pages` in
+`scripts/make_school_pages.py`) and `docs/sitemap.xml` — 1,982 addresses on the
+2021–2026 data. The two modules are not run on their own. Files are rewritten
+only when their content changes, so a second run changes nothing; pages on disk
+that are no longer generated are reported, not deleted.
+
+`make_gmina_pages.py` also holds what both kinds of page share: the colour
+rule, the page head and navigation, and `readable_name`. OKE writes every school
+name in capitals; `readable_name` turns it into ordinary Polish capitalisation
+(lists of words that stay lower-case, acronyms, Roman numerals). The static
+pages use this form; the map and the ranking show the name as exported.
 
 ### Gmina pages (`docs/gminy/`)
 
-Static pages, one per gmina, **generated** by `scripts/make_gmina_pages.py` from
-`docs/data/schools-base.json` and `schools-mean.json` — never edit them by hand.
-They exist for search: the map and the ranking keep all schools under one
-address, while a parent searches for one town. Run the script after every
-export; it also rewrites `docs/sitemap.xml`. Files are rewritten only when their
-content changes; pages on disk that are no longer generated are reported, not
-deleted.
+One page per gmina, written by `scripts/make_gmina_pages.py` (through the
+command above).
 
 What a page is:
 
@@ -755,6 +781,11 @@ What a page is:
   warnings); a small map; links; the order of schools year by year. Everything
   uses the app's opening view (`mean`, `composite_min`), so the numbers match
   what the visitor then sees on the map and in the ranking.
+- **A school's name is a link to its own page** — in the table and in the small
+  map's popup. The index (`gminy/index.html`) ends with the section "Gminy z
+  jedną lub dwiema szkołami", which lists the 139 schools of the gminas too
+  small for a page, each linked the same way. Together these give every school
+  page a plain link leading to it.
 - **Polish only, no language switch.** Text and tables work without JavaScript;
   JavaScript adds the visit counter and the map.
 
@@ -775,7 +806,10 @@ Things that are easy to break:
   colours for all 1,743 schools.)
 - **The small map** (`docs/gmina-map.js`) reads its points from a JSON block in
   the page, so it fetches nothing but Leaflet and the tiles. The number on a
-  marker is the "Lp." of the table. The wheel and a one-finger swipe scroll the
+  marker is the "Lp." of the table. A point may also carry `label` (the text in
+  the marker), `emphasis` (a larger marker) and `href` + `link_text` (the link in
+  its popup; without them the popup links to the school's row in the ranking) —
+  the school pages use all four. The wheel and a one-finger swipe scroll the
   page, not the map. The block ships `hidden` and is revealed by the script, so
   there is no empty box without JavaScript.
 - **Tiles are defined once**, in `docs/basemap.js`, for the main map and the
@@ -801,10 +835,64 @@ Things that are easy to break:
   the keys are built from the exported names, which is one more reason their
   spelling must be unique.
 - **The sitemap is rewritten from scratch on every run.** A hand-written page
-  must be listed in `MAIN_PAGE_URLS` in the script, or it drops out.
+  must be listed in `MAIN_PAGE_URLS` in `scripts/make_static_pages.py`, or it
+  drops out.
 - **The top navigation has four entries** (Mapa, Ranking, Gminy, O serwisie).
   On phones the bar shows no page title — there is no room for it; on the app
   pages the `<h1>` stays in the document, moved out of sight.
+
+### School pages (`docs/szkoly/`)
+
+One page per school — 1,743 on the 2021–2026 data, about 22 MB in all (median
+13 KB a page) — written by `scripts/make_school_pages.py` through the same
+command. They exist for the search that names a school ("SP 114 Warszawa
+wyniki"). Polish only; text and tables work without JavaScript, which adds the
+visit counter and the small map.
+
+What a page is:
+
+- **Address `szkoly/<rspo>.html`.** The RSPO number is the one thing about a
+  school that does not change, so the page keeps its address when the school is
+  renamed.
+- **The title carries the whole readable name and the town.** A short form ("SP
+  nr 114") would be ambiguous: Warsaw alone has a public and a private "nr 114".
+- **Content, in this order**: the app's two reliability warnings; the school's
+  average in each of the three subjects and in the weakest one, next to the
+  averages of its district or gmina and of the voivodeship; its place in the
+  voivodeship (with the leave-one-out range) and among the schools of its
+  district and gmina; the five nearest schools, on a small map and in a table;
+  the results year by year; where the numbers come from. Everything uses the
+  app's opening metric (`mean`).
+- **No separate list of links.** A link sits where the thing it leads to is
+  mentioned: the place in the voivodeship links to the school's row in the
+  ranking, the place in the gmina to the gmina page, the small map to the full
+  map with this school selected.
+- **Every subject has its own class.** `add_page_columns` computes
+  `class_letter_<subject>` and the two colours for each subject with that
+  subject's own centre and σ, exactly as the app does when the subject is
+  selected. So one number can carry two different classes on the same page —
+  e.g. 50.5% is a Maths result and also the weakest-subject result, and the two
+  are compared with different averages. That is the rule, not an error.
+- **Nearest schools** = straight-line distance between the positions in the
+  export: the five closest other schools, across gmina and district borders
+  (`find_nearest_schools`; equal distances keep RSPO order). On the map the
+  page's own school is the first point, marked ★ and drawn larger. A school
+  without a position (14 today) has neither the map nor the table — a sentence
+  says so — and is nobody's neighbour.
+
+Things that are easy to break:
+
+- **The app links to these pages by rule, not from a list.** `schoolPageHref` in
+  `docs/app.js` builds `szkoly/<rspo>.html` for "Strona szkoły" in the map popup
+  and in the ranking's detail panel. That is safe only while every school in the
+  export gets a page; a filter added to `write_school_pages` would leave dead
+  links in the app.
+- **A change to the template rewrites all 1,743 files.** Expect a commit of that
+  size, and commit the generated pages separately from the code that produced
+  them.
+- **Each page must be reachable by a plain link** (see "A school's name is a
+  link" above). Checked on 15 Dec 2026: all 1,743 are linked from a gmina page,
+  a district page or the index, and no generated page has a dead link.
 
 ## Global coding rules (apply everywhere)
 

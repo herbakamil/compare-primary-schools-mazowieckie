@@ -1,12 +1,15 @@
-// The small map on a gmina page (docs/gminy/*.html).
+// The small map on a static page: a gmina or district page (docs/gminy/*.html)
+// or a school page (docs/szkoly/*.html).
 //
-// It shows only that gmina's schools, numbered like the "Lp." column of the
-// table below it and coloured like its "Klasa" column, so the map and the table
-// can be read together. The colours arrive ready-made: the generator computes
-// them with its copy of the app's colour rule. The points
-// come from a JSON block in the page (written by scripts/make_gmina_pages.py);
-// nothing is fetched except Leaflet and the basemap tiles. The page's tables
-// are plain HTML and do not depend on this script.
+// It shows only the schools of that page, labelled like the "Lp." column of the
+// table next to it and coloured like its "Klasa" column, so the map and the
+// table can be read together. On a school page the school itself is the first
+// point, marked with a star and drawn larger, followed by its nearest schools.
+// The colours arrive ready-made: the generator computes them with its copy of
+// the app's colour rule. The points come from a JSON block in the page (written
+// by scripts/make_static_pages.py); nothing is fetched except Leaflet and the
+// basemap tiles. The page's tables are plain HTML and do not depend on this
+// script.
 (function () {
   'use strict';
 
@@ -47,24 +50,34 @@
       .replaceAll('"', '&quot;');
   }
 
-  for (const school of data.schools) {
+  // A point may carry: `label` (text in the marker; default: its `place`),
+  // `emphasis` (a larger marker), and `href` + `link_text` for the popup's link
+  // (default: the school's row in the ranking). A point without a link is the
+  // page's own school.
+  data.schools.forEach((school, index) => {
+    const label = school.label ?? String(school.place);
+    const size = school.emphasis ? 30 : 24;
     const icon = L.divIcon({
-      className: 'gmina-marker',
+      className: 'gmina-marker' + (school.emphasis ? ' gmina-marker-main' : ''),
       html: '<span style="background:' + school.colour + ';color:' + school.text_colour + '">' +
-        school.place + '</span>',
-      iconSize: [24, 24],
+        escapeHTML(label) + '</span>',
+      iconSize: [size, size],
     });
+    const href = school.href ?? (school.rspo != null ? '../ranking.html?school=' + school.rspo : null);
     const popup =
       '<strong>' + escapeHTML(school.name) + '</strong><br>' +
-      'Najsłabszy przedmiot: ' + escapeHTML(school.score) + '% · klasa ' + school.class_letter + '<br>' +
-      '<a href="../ranking.html?school=' + school.rspo + '">Szczegóły w rankingu</a>';
+      'Najsłabszy przedmiot: ' + escapeHTML(school.score) + '% · klasa ' + school.class_letter +
+      (href
+        ? '<br><a href="' + href + '">' + escapeHTML(school.link_text ?? 'Szczegóły w rankingu') + '</a>'
+        : '');
     L.marker([school.lat, school.lon], {
       icon,
-      title: school.place + '. ' + school.name,
-      // The best school ends up on top where markers overlap.
-      zIndexOffset: -school.place,
+      title: label + ' ' + school.name,
+      // Points come best-first (or the page's own school first): earlier ones
+      // end up on top where markers overlap.
+      zIndexOffset: -index,
     })
       .bindPopup(popup)
       .addTo(map);
-  }
+  });
 })();
