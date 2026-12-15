@@ -22,6 +22,7 @@
     gradient: true,               // continuous colour by default; flat 3 classes via the toggle
     advancedMetrics: false,       // unlocks median + diff_mean in the metric select
     popupTablesOpen: false,       // year-by-year numbers in the popup; reset per school
+    initialBounds: null,          // [[south, west], [north, east]] from ?bounds=, or null
   };
 
   let map = null;
@@ -53,11 +54,27 @@
     const school = parseInt(url.get('school'), 10);
     state.selectedSchool = Number.isInteger(school) ? school : null;
 
+    state.initialBounds = parseBoundsParam(url.get('bounds'));
+
     // gradient: URL > localStorage > default(true)
     const gradParam = getURLParams().get('gradient');
     if (gradParam === '1') state.gradient = true;
     else if (gradParam === '0') state.gradient = false;
     else { const stored = readPrefs().gradient; state.gradient = stored === undefined ? true : stored; }
+  }
+
+  // ?bounds=south,west,north,east — the area the map opens on (the gmina pages
+  // link here with their gmina's extent). One-shot: it is read on load and never
+  // written back, because the map position is not part of the shareable state
+  // (§9). Anything malformed or outside plausible coordinates is ignored.
+  function parseBoundsParam(text) {
+    if (!text) return null;
+    const parts = text.split(',').map(Number);
+    if (parts.length !== 4 || !parts.every(Number.isFinite)) return null;
+    const [south, west, north, east] = parts;
+    if (south >= north || west >= east) return null;
+    if (south < -90 || north > 90 || west < -180 || east > 180) return null;
+    return [[south, west], [north, east]];
   }
 
   function syncURL() {
@@ -80,16 +97,9 @@
 
   function initMap() {
     map = L.map('map', { zoomControl: true, preferCanvas: true });
-    // CARTO requires an API key since 2026 (unkeyed tiles get an "API KEY
-    // REQUIRED" watermark baked into the image). The key is free (5M tiles per
-    // month) and public by design: it ships in this file. Its website
-    // restriction is switched off, so it works from any origin, localhost
-    // included. Manage at dashboard.basemaps.carto.com/keys.
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=cb1_30l0_1_4216fabc7f5215539f724e48', {
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',
-      subdomains: 'abcd',
-      maxZoom: 19,
-    }).addTo(map);
+    // Tile address, key and attribution live in basemap.js, shared with the
+    // small maps on the gmina pages.
+    L.tileLayer(BASEMAP_TILE_URL, BASEMAP_TILE_OPTIONS).addTo(map);
   }
 
   // ---------------------------------------------------------------------------
@@ -210,7 +220,8 @@
       latlngs.push([s.lat, s.lon]);
     }
     refreshFilters();  // adds visible markers to cluster
-    if (latlngs.length) map.fitBounds(latlngs, { padding: [20, 20] });
+    if (state.initialBounds) map.fitBounds(state.initialBounds, { padding: [20, 20] });
+    else if (latlngs.length) map.fitBounds(latlngs, { padding: [20, 20] });
   }
 
   // ---------------------------------------------------------------------------

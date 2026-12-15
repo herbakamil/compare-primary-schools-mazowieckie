@@ -22,7 +22,9 @@ of data arrives each summer).
 - **Tiles:** Carto Positron raster PNG (muted basemap so the coloured school
   markers stand out). Free with attribution; since 2026 CARTO requires an API
   key (public by design; its website restriction is switched off, so it works
-  from any origin — unkeyed tiles get a watermark baked into the image).
+  from any origin — unkeyed tiles get a watermark baked into the image). The
+  tile address, key and attribution live in `docs/basemap.js`, shared by the
+  main map and the small maps on the gmina pages.
   Raster is a deliberate choice — vector
   migration is a recorded deferred decision, see §13.
 - **Audience:** Polish parents, mostly on mobile. Polish UI by default.
@@ -442,6 +444,10 @@ via URL. Visiting the same URL from another browser must reproduce the same view
   with score below this are hidden.
 - `min_years` — integer; minimum `n_years` to show.
 - `school` — rspo (integer); if present, pan to the school, open its popup.
+- `bounds` — `south,west,north,east` in degrees; the area the map opens on. The
+  gmina pages' "Otwórz pełną mapę w tym miejscu" link uses it. **One-shot**: read
+  on load and never written back to the URL, because the map position is not
+  part of the shareable state; ignored if malformed.
 - `lang` — `pl` or `en` (omitted = use stored default).
 
 **`ranking.html`** (table):
