@@ -733,8 +733,9 @@ deleted.
 
 What a page is:
 
-- **Unit = (powiat, gmina name)** with at least 3 schools: 217 pages plus an
-  index, covering 1,604 of 1,743 schools on the 2021–2026 data.
+- **Unit = (powiat, gmina name)** with at least 3 schools: 217 pages, covering
+  1,604 of 1,743 schools on the 2021–2026 data — plus 18 pages for the districts
+  of Warsaw and an index (236 files in all).
 - **A town and the rural gmina of the same name share a page on purpose** (two
   gminas in one powiat, e.g. Garwolin, Mińsk Mazowiecki — 13 pages). A parent
   compares the schools of the neighbourhood, not of an administrative unit, and
@@ -782,6 +783,23 @@ Things that are easy to break:
   `LEAFLET_URL` in the script — keep them equal.
 - **"Otwórz pełną mapę w tym miejscu"** uses the main map's one-shot `?bounds=`
   parameter (`MAP_APP_BRIEF.md` §9).
+- **Warsaw has a page per district as well** (`gminy/warszawa-<district>.html`),
+  through the same template, because 377 schools on one page answer nobody's
+  question. A district page compares the district with the whole city and the
+  voivodeship; the city's page gains a table of its districts and shows each
+  school's district under its name. The district comes from the export's
+  `dzielnica` (the geocoder reads it from the school's position — see
+  "Geocoding"); a Warsaw school without a position is on the city's page only.
+  Internally every page is a set of schools keyed by its slug (`build_page_schools`),
+  so a Warsaw school appears on two pages, with a different place number on each.
+- **The app links back to these pages.** The script also writes
+  `docs/gminy/pages.json` — `"<powiat>|<gmina>": "<slug>"` for a gmina page and
+  `"<powiat>|<gmina>|<dzielnica>": "<slug>"` for a district page — which the map
+  popup and the ranking's detail panel read to show "Strona gminy …" or "Strona
+  dzielnicy …" for a school (`gminaPageLink` in `docs/app.js`; the district page
+  wins when there is one). The address rule therefore exists only in the script;
+  the keys are built from the exported names, which is one more reason their
+  spelling must be unique.
 - **The sitemap is rewritten from scratch on every run.** A hand-written page
   must be listed in `MAIN_PAGE_URLS` in the script, or it drops out.
 - **The top navigation has four entries** (Mapa, Ranking, Gminy, O serwisie).
