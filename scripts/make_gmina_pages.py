@@ -176,22 +176,25 @@ def load_schools(base_json_path: Path) -> tuple[pd.DataFrame, dict]:
     return schools, payload['metadata']
 
 
-def normalise_powiat_spelling(schools: pd.DataFrame) -> pd.DataFrame:
-    """Give every powiat one spelling.
+def check_administrative_spelling(schools: pd.DataFrame) -> None:
+    """Fail if a powiat or gmina name is spelled in more than one way.
 
-    The export carries a few powiats in two spellings that differ only by case
-    ('miński' next to 'Miński'). Left alone, that splits one gmina into two
-    units. Each spelling is replaced by the most common one for the same name.
+    The notebook gives every name one spelling before exporting (the 2021 source
+    file writes powiats in lower case and later files capitalise the preposition
+    in gmina names). Units are grouped by these names, so a second spelling would
+    silently split a gmina into two pages — better to stop here.
     """
-    folded = schools['powiat'].str.casefold()
-    preferred_spelling = schools.groupby(folded)['powiat'].agg(lambda values: values.mode()[0])
-    normalised = folded.map(preferred_spelling)
-    assert normalised.str[0].str.isupper().all(), 'a powiat has no capitalised spelling'
-    changed = schools['powiat'] != normalised
-    if changed.any():
-        examples = sorted(set(schools.loc[changed, 'powiat'] + ' → ' + normalised[changed]))
-        print(f'Normalised the powiat spelling of {changed.sum()} schools: {", ".join(examples)}')
-    return schools.assign(powiat=normalised)
+    for column in ['powiat', 'gmina']:
+        spellings = schools.groupby(schools[column].str.casefold())[column].unique()
+        ambiguous = spellings[spellings.map(len) > 1]
+        assert ambiguous.empty, (
+            f'{column} names with more than one spelling in the export: '
+            f'{[list(values) for values in ambiguous]} — fix the spelling step in the notebook'
+        )
+    assert schools['powiat'].str[0].str.isupper().all(), 'a powiat is written in lower case'
+    assert not schools['gmina'].str.contains(' Nad ', regex=False).any(), (
+        "a gmina name has a capitalised 'Nad' — the notebook should export the official 'nad'"
+    )
 
 
 def load_year_views(
@@ -292,28 +295,21 @@ def build_units(schools: pd.DataFrame) -> pd.DataFrame:
     needs_powiat = name_is_shared & ~units['is_city_county']
     gmina_slugs = units['gmina'].map(slugify)
 
-    # OKE capitalises every word ('Nowe Miasto Nad Pilicą'); the official names
-    # keep the preposition in lower case. Only what is displayed changes — the
-    # data value stays the key for grouping and for the link into the ranking.
-    units['gmina_label'] = units['gmina'].str.replace(' Nad ', ' nad ', regex=False)
-    relabelled = units.loc[units['gmina_label'] != units['gmina'], 'gmina_label']
-    if not relabelled.empty:
-        print(f'Displayed with a lower-case preposition: {", ".join(sorted(relabelled))}')
     # Where the unit sits, for the sentence under the page heading: 'gmina Belsk
     # Duży, powiat grójecki', or 'miasto Radom na prawach powiatu' for the five
     # cities (calling those 'gmina Radom' would be correct but reads oddly).
     units['location_phrase'] = np.where(
         units['is_city_county'],
-        'miasto ' + units['gmina_label'] + ' na prawach powiatu',
-        'gmina ' + units['gmina_label'] + ', ' + units['powiat_phrase'],
+        'miasto ' + units['gmina'] + ' na prawach powiatu',
+        'gmina ' + units['gmina'] + ', ' + units['powiat_phrase'],
     )
     units['slug'] = np.where(
         needs_powiat, gmina_slugs + '-powiat-' + units['powiat'].map(slugify), gmina_slugs
     )
     units['display_name'] = np.where(
         needs_powiat,
-        units['gmina_label'] + ' (' + units['powiat_phrase'] + ')',
-        units['gmina_label'],
+        units['gmina'] + ' (' + units['powiat_phrase'] + ')',
+        units['gmina'],
     )
     assert units['slug'].is_unique, units.loc[
         units['slug'].duplicated(keep=False), 'slug'
@@ -636,7 +632,7 @@ def render_map_block(unit, unit_schools: pd.DataFrame, bounds: list[list[float]]
         )
     return f"""      <div id="gmina-map-block" class="gmina-map-block" hidden>
         <div id="gmina-map" class="gmina-map" role="application"
-             aria-label="Mapa szkół: {escape(unit.gmina_label)}"></div>
+             aria-label="Mapa szkół: {escape(unit.gmina)}"></div>
         <p class="note">Numer na mapie to „Lp.” z tabeli poniżej, kolor jak w kolumnie „Klasa”.{missing_note}
           <a href="{full_map_link(bounds)}">Otwórz pełną mapę w tym miejscu</a>.</p>
       </div>
@@ -780,11 +776,9 @@ def render_sibling_links(unit, units_with_pages: pd.DataFrame) -> str:
     ]
     if siblings.empty:
         return ''
-    ordered = sorted(
-        siblings.itertuples(), key=lambda sibling: polish_sort_key(sibling.gmina_label)
-    )
+    ordered = sorted(siblings.itertuples(), key=lambda sibling: polish_sort_key(sibling.gmina))
     links = ', '.join(
-        f'<a href="{sibling.slug}.html">{escape(sibling.gmina_label)}</a>' for sibling in ordered
+        f'<a href="{sibling.slug}.html">{escape(sibling.gmina)}</a>' for sibling in ordered
     )
     return f'        <li>{escape(unit.powiat_phrase.capitalize())} — inne gminy: {links}.</li>\n'
 
@@ -822,8 +816,8 @@ def render_gmina_page(
         render_head(title, description, f'{PAGES_URL}/{unit.slug}.html', with_map)
         + f"""
   <main>
-    <p class="breadcrumb"><a href="./">Gminy</a> › {escape(unit.powiat_phrase)} › {escape(unit.gmina_label)}</p>
-    <h1>Szkoły podstawowe — {escape(unit.gmina_label)}</h1>
+    <p class="breadcrumb"><a href="./">Gminy</a> › {escape(unit.powiat_phrase)} › {escape(unit.gmina)}</p>
+    <h1>Szkoły podstawowe — {escape(unit.gmina)}</h1>
     <p class="lead">Wyniki egzaminu ósmoklasisty {unit.school_count} szkół podstawowych
       ({escape(unit.location_phrase)}, województwo mazowieckie). Dane OKE Warszawa z lat {year_span}.</p>
 
@@ -872,7 +866,7 @@ def render_gmina_page(
     <section id="o-danych">
       <h2>Skąd te liczby</h2>
       <p>Wyniki pochodzą z arkuszy publikowanych przez OKE Warszawa. Strona obejmuje szkoły,
-        które w tych danych mają wpisaną gminę „{escape(unit.gmina_label)}”
+        które w tych danych mają wpisaną gminę „{escape(unit.gmina)}”
         ({escape(unit.powiat_phrase)}). Jeśli miasto i otaczająca je gmina wiejska noszą tę samą
         nazwę, ich szkoły są tu razem — miejscowość jest podana pod nazwą szkoły.</p>
       <p>Wyniki egzaminu opisują osiągnięcia uczniów; nie mówią, dlaczego szkoły się różnią.
@@ -897,9 +891,9 @@ def render_index_page(units_with_pages: pd.DataFrame, years: list[int]) -> str:
     other_units = units_with_pages[~units_with_pages['is_city_county']]
 
     def render_links(group: pd.DataFrame) -> str:
-        ordered = sorted(group.itertuples(), key=lambda unit: polish_sort_key(unit.gmina_label))
+        ordered = sorted(group.itertuples(), key=lambda unit: polish_sort_key(unit.gmina))
         return '\n'.join(
-            f'          <li><a href="{unit.slug}.html">{escape(unit.gmina_label)}</a> '
+            f'          <li><a href="{unit.slug}.html">{escape(unit.gmina)}</a> '
             f'<span class="of-total">({unit.school_count})</span></li>'
             for unit in ordered
         )
@@ -986,7 +980,7 @@ def main() -> None:
 
     check_colour_rule(APP_JS_PATH)
     schools, metadata = load_schools(BASE_JSON_PATH)
-    schools = normalise_powiat_spelling(schools)
+    check_administrative_spelling(schools)
     years = metadata['years_in_data']
     single_year, leave_one_out_range = load_year_views(
         BASE_JSON_PATH.with_name(f'schools-{PAGE_METRIC}.json'), schools

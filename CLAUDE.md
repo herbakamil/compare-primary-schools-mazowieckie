@@ -673,10 +673,12 @@ deleted.
 What a page is:
 
 - **Unit = (powiat, gmina name)** with at least 3 schools: 217 pages plus an
-  index, covering 1,604 of 1,743 schools on the 2021–2026 data. The export has
-  **no gmina type**, so a town and the rural gmina of the same name in one
-  powiat share a page (the page says so). Splitting them needs `typ_gminy` in
-  `schools-base.json`.
+  index, covering 1,604 of 1,743 schools on the 2021–2026 data. The pages do
+  **not use the gmina type yet**, so a town and the rural gmina of the same name
+  in one powiat share a page (13 pages, e.g. Garwolin, Mińsk Mazowiecki; the
+  page says so). `typ_gminy` is in `schools-base.json` since December 2026, so
+  the pages can start telling the two apart — mind that addresses already
+  published should not change.
 - **Address** `gminy/<slug>.html`; the slug is the gmina name without
   diacritics. A name used in two powiats gets `-powiat-<powiat>` — decided over
   *all* units, also those too small for a page, so that addresses stay stable.
@@ -691,11 +693,11 @@ What a page is:
 
 Things that are easy to break:
 
-- **Two display fixes are applied to the data, both logged on every run.** The
-  powiat spelling is unified: the export has `miński` next to `Miński` (3
-  schools) — a source inconsistency that also shows in the ranking and the xlsx,
-  and whose real fix belongs in the notebook. And `Nad` in gmina names is shown
-  as `nad` (`Nowe Miasto nad Pilicą`).
+- **Units are grouped by the exported names, so their spelling must be
+  unique.** The notebook guarantees it (see "Administrative names and gmina
+  types also differ between years"); `check_administrative_spelling` in the
+  script fails if a powiat or gmina name appears in two spellings, instead of
+  silently splitting a gmina into two pages.
 - **The colour rule exists twice.** Class badges and map markers use the app's
   gradient (`gradient3Colour`, `textOn`, `scoreExtent` in `docs/app.js`);
   `gradient_colour`, `text_colour_on` and `score_extent` in the script are a
